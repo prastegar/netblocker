@@ -2,7 +2,7 @@
 
 ## Repeat the host checks
 
-Use a fresh extraction on Linux with the packages listed in the README. Stop any existing desktop instance first. The suite uses temporary directories, temporary certificates, loopback sockets and simulated upstreams. The installer and release tests use synthetic Media files and Linux executables.
+Use a fresh extraction on Linux with the packages listed in [Contributing](../CONTRIBUTING.md#develop-on-linux). Stop any existing desktop instance first. The suite uses temporary directories, temporary certificates, loopback sockets and simulated upstreams. The installer and release tests use synthetic Media files and Linux executables.
 
 ```sh
 make -j4 test

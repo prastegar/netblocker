@@ -35,9 +35,20 @@ static void describe_failure(char *dst,size_t cap,const nb_transport *io,int cod
 }
 static void stage(const char *message) {
     if(!message) return;
+    int saved_errno=errno;
     char line[256];
     int n=snprintf(line,sizeof line,"Dashboard: %s\n",message);
-    if(n>0) (void)write(STDERR_FILENO,line,(size_t)n<sizeof line?(size_t)n:sizeof line-1);
+    if(n>0) {
+        size_t length=(size_t)n<sizeof line?(size_t)n:sizeof line-1;
+        size_t offset=0;
+        while(offset<length) {
+            ssize_t written=write(STDERR_FILENO,line+offset,length-offset);
+            if(written<0 && errno==EINTR) continue;
+            if(written<=0) break;
+            offset+=(size_t)written;
+        }
+    }
+    errno=saved_errno;
 }
 static bool stopping(void) {return SDL_AtomicGet(&done)!=0;}
 static int SDLCALL communicate(void *unused) {
