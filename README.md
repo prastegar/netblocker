@@ -2,7 +2,7 @@
 
 netBlocker lets you filter DNS requests on a homebrew-enabled PS5. Use your controller to block domains, manage game profiles and see which lookups were blocked. The background service keeps filtering when you close the Media dashboard.
 
-**Before you start** — New installations block PlayStation Network, system update domains and telemetry domains by default. PSN sign-in and games that require it may stop working. Upgrades keep your saved choices.
+**Before you start** — New installations block PlayStation Network, system update domains and telemetry domains by default. PSN sign-in and games that require it may stop working. Upgrades keep your settings.
 
 [Install](#install-on-ps5) · [Set up DNS](#set-up-dns) · [Configure filtering](#configure-filtering) · [Games](#pick-an-app-or-game) · [Troubleshooting](#troubleshooting)
 
@@ -10,7 +10,7 @@ netBlocker lets you filter DNS requests on a homebrew-enabled PS5. Use your cont
 
 ## Install on PS5
 
-You need a PS5 that can run homebrew, a background ELF loader such as PLDMGR, ShadowMountPlus and the **netBlocker.elf** release file. The ELF includes the dashboard and game detector. This pre-release still needs confirmation on firmware 13.40 with Kstuff-ng and ShadowMountPlus.
+You need a PS5 that can run homebrew, a background ELF loader such as PLDMGR, ShadowMountPlus and the **netBlocker.elf** release file. The ELF includes the dashboard and game detector.
 
 1. **Save your current DNS settings** so you can restore them later. If netBlocker is already installed, follow [Update an existing installation](#update-an-existing-installation).
 2. Create `/data/netBlocker/` if needed. Copy the ELF to `/data/netBlocker/netBlocker.elf`.
@@ -35,11 +35,12 @@ netBlocker leaves the console’s network settings unchanged. **DNS online** mea
 
 Use **L1 / R1** to change tabs, the **D-pad** to move, **✕** to select and **○** to go back. A check mark means a switch is on. Overview switches take effect immediately. In a profile editor, press **Options** to save.
 
-| Overview mode | What happens |
-| --- | --- |
-| Filter | Applies your rules, presets, lists and active profile. Start here. |
-| Block all | Denies every supported DNS lookup, including exceptions. |
-| Allow all | Bypasses filtering, including the update and PSN presets. |
+
+| Overview mode | What happens                                                       |
+| ------------- | ------------------------------------------------------------------ |
+| Filter        | Applies your rules, presets, lists and active profile. Start here. |
+| Block all     | Denies every supported DNS lookup, including exceptions.           |
+| Allow all     | Bypasses filtering, including the update and PSN presets.          |
 
 To use PSN, turn off **Overview → Block PlayStation Network** and retry sign-in. You can leave **Block system updates** and **Block telemetry** enabled. Other rules or lists may still block a required domain.
 
@@ -48,11 +49,12 @@ To use PSN, turn off **Overview → Block PlayStation Network** and retry sign-i
 <details>
 <summary>Domains covered by the three preset switches</summary>
 
-| Preset | Domains including subdomains |
-| --- | --- |
-| Block system updates | `update.playstation.net` |
-| Block telemetry | `telemetry-console.api.playstation.com`, `smetrics.aem.playstation.com` |
-| Block PlayStation Network | `playstation.net`, `playstation.com`, `psndl.net` |
+
+| Preset                    | Domains including subdomains                                            |
+| ------------------------- | ----------------------------------------------------------------------- |
+| Block system updates      | `update.playstation.net`                                                |
+| Block telemetry           | `telemetry-console.api.playstation.com`, `smetrics.aem.playstation.com` |
+| Block PlayStation Network | `playstation.net`, `playstation.com`, `psndl.net`                       |
 
 </details>
 
@@ -82,12 +84,13 @@ Open **Rules → Options → New redirect**. Enter an exact hostname and a desti
 2. Choose a policy and attach any lists you need. Press **Options** to save.
 3. Leave **Filter** selected on Overview and launch the game. When netBlocker detects it in focus, the profile activates. Returning Home or suspending the game ends automatic activation once the focus change is detected.
 
-| Game policy | Effect while active |
-| --- | --- |
-| Standard | Keeps the usual console rules. |
-| Block selected | Blocks domains on attached lists. |
-| Only selected | Allows only domains on attached lists that also pass the console rules. |
-| Block all DNS | Denies all supported DNS lookups. |
+
+| Game policy    | Effect while active                                                     |
+| -------------- | ----------------------------------------------------------------------- |
+| Standard       | Keeps the usual console rules.                                          |
+| Block selected | Blocks domains on attached lists.                                       |
+| Only selected  | Allows only domains on attached lists that also pass the console rules. |
+| Block all DNS  | Denies all supported DNS lookups.                                       |
 
 **Profiles affect the whole console while active.** Background apps share the same DNS rules. If detection is unavailable, highlight a saved profile and press **△** to start a 30-minute session. Press **△** again to stop it. A timer takes priority over automatic switching.
 
@@ -116,15 +119,16 @@ If **Overview → Options → Check for updates** is available, follow the [cont
 
 ## Troubleshooting
 
-| Symptom | What to check |
-| --- | --- |
-| No Media tile | Check `/data/netBlocker/install.log` and rescan ShadowMountPlus. |
-| Waiting for the service | Check `/data/netBlocker/service.log` for a current heartbeat and dashboard listener. Start the ELF only if it is stopped. |
-| Pairing failed | Compare the build IDs on the waiting screen and in the logs. Rescan and use the Media tile installed by the running ELF. |
-| Address in use | Check for a duplicate launch or another DNS service. Avoid starting another copy. |
-| DNS limited or offline | Press **△** on Overview to check listeners. The address `127.0.0.1` requires the IPv4 listener. Restore working DNS until it is ready. |
-| A game is missing | Refresh the picker and check ShadowMountPlus. Use **□** for manual entry if needed. Leave file permissions unchanged. |
-| A game asks you to sign in | Check the PSN preset and your account status. DNS rules cannot bypass sign-in requirements. |
+
+| Symptom                    | What to check                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| No Media tile              | Check`/data/netBlocker/install.log` and rescan ShadowMountPlus.                                                                        |
+| Waiting for the service    | Check`/data/netBlocker/service.log` for a current heartbeat and dashboard listener. Start the ELF only if it is stopped.               |
+| Pairing failed             | Compare the build IDs on the waiting screen and in the logs. Rescan and use the Media tile installed by the running ELF.               |
+| Address in use             | Check for a duplicate launch or another DNS service. Avoid starting another copy.                                                      |
+| DNS limited or offline     | Press**△** on Overview to check listeners. The address `127.0.0.1` requires the IPv4 listener. Restore working DNS until it is ready. |
+| A game is missing          | Refresh the picker and check ShadowMountPlus. Use**□** for manual entry if needed. Leave file permissions unchanged.                  |
+| A game asks you to sign in | Check the PSN preset and your account status. DNS rules cannot bypass sign-in requirements.                                            |
 
 For more help, see [recovery and status](docs/INSTALL.md#recovery-and-status) and [dashboard connection checks](docs/INSTALL.md#dashboard-connection-checks).
 
