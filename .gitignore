@@ -6,4 +6,4 @@ __pycache__/
 *.key
 /build.log
 *.zip
-*/.DS_Store
+.DS_Store
