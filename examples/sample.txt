@@ -1,0 +1,5 @@
+# All of these entries block the domain and its subdomains.
+tracker.example.org
+0.0.0.0 stats.example.org
+||ads.example.org^
+*.promos.example.org

@@ -1,0 +1,9 @@
+/build/
+/netBlocker-data/
+__pycache__/
+/.venv/
+/release/
+*.key
+/build.log
+*.zip
+*/.DS_Store

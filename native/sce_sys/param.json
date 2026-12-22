@@ -1,0 +1,24 @@
+{
+  "ageLevel": {"default": 0},
+  "applicationCategoryType": 65536,
+  "applicationDrmType": "free",
+  "attribute": 0,
+  "attribute2": 0,
+  "attribute3": 0,
+  "conceptId": "48753",
+  "contentBadgeType": 2,
+  "contentId": "UP9000-PPSA48753_00-NETBLOCKER000001",
+  "contentVersion": "01.009.000",
+  "downloadDataSize": 256,
+  "kernel": {"flexibleMemorySize": 268435456},
+  "localizedParameters": {
+    "defaultLanguage": "en-US",
+    "en-US": {"titleName": "netBlocker"}
+  },
+  "masterVersion": "01.00",
+  "pubtools": {"creationDate": "2026-12-21 00:00:00","toolVersion": "2.00"},
+  "requiredSystemSoftwareVersion": "0x0000000000000000",
+  "sdkVersion": "0x0000000000000000",
+  "titleId": "PPSA48753",
+  "versionFileUri": ""
+}

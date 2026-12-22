@@ -1,0 +1,4 @@
+# netBlocker redirects v1
+# Examples only. Replace addresses and title IDs with your own before enabling.
+redirect 0 0 - media.example.org 192.168.1.12 - Home media
+redirect 0 0 DEMO00001 lobby.example.org 192.168.1.50 fd00::50 Local game server
