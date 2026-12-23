@@ -138,3 +138,11 @@ In-app installation requires a matching file at `/data/netBlocker/netBlocker.elf
 For more help, see [recovery and status](docs/INSTALL.md#recovery-and-status) and [dashboard connection checks](docs/INSTALL.md#dashboard-connection-checks).
 
 **Filtering limits** — netBlocker handles standard UDP DNS requests sent to its local service. Direct IP connections, cached answers, alternate resolvers, encrypted DNS and existing connections can bypass filtering. Blocking update domains cannot guarantee that system updates are prevented.
+
+## License
+
+netBlocker is **source-available for noncommercial use**. You can study, build, modify and share it for free under the [netBlocker Source-Available License](LICENSE). Keep the license and notices with redistributed copies and identify any changes.
+
+**AI use is prohibited**, including training, evaluation and sharing code with AI assistants. **Commercial use requires a separate paid written license.** Contact [@prastegar](https://github.com/prastegar) through the [project repository](https://github.com/prastegar/netblocker) to discuss commercial terms. A commercial license does not grant AI rights.
+
+On PS5, the license is included in `/data/homebrew/PPSA48753/assets/BUILD.txt`. Third-party components retain their own licenses.

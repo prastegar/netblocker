@@ -103,9 +103,13 @@ def paired_files(work, revision):
     files['assets/Inter-OFL.txt'] = Path('fonts/OFL.txt').read_bytes()
     files['assets/native-LICENSE'] = (work/'title/LICENSE').read_bytes()
     files['assets/native-NOTICES.md'] = (work/'title/THIRD_PARTY_NOTICES.md').read_bytes()
+    # Keep the existing file set so older installers can still roll back.
+    terms = Path('LICENSE').read_bytes()
+    require(terms.strip(), 'Empty netBlocker license')
     files['assets/BUILD.txt'] = (f'netBlocker {VERSION}\nBuild ID {build_id}\nNative tools kvaps/syobon-action-ps5 {revision}\n'
                                  'CA roots from certifi and Mozilla, MPL 2.0\n'
                                  'https://github.com/certifi/python-certifi\n').encode()
+    files['assets/BUILD.txt'] += b'\n' + terms
     return files
 
 
