@@ -1,6 +1,7 @@
 // Self-updates only replace the matching managed ELF on disk. Activation
 // belongs to the user's loader. No downloaded code runs in this process.
 #include "updates.h"
+#include "platform.h"
 #include "bundle.h"
 #include "storage.h"
 #include "https.h"
@@ -13,7 +14,9 @@
 
 #define LIVE ROOT "/netBlocker.elf"
 #define PREVIOUS ROOT "/previous.bin"
-#define PREFERENCE ROOT "/auto-check"
+// Enabling the old auto-check setting never granted install consent.
+#define PREFERENCE ROOT "/auto-install"
+enum { START_DELAY=30000, CHECK_INTERVAL=12*60*60*1000, RETRY_INTERVAL=30*60*1000 };
 #define MAX_ELF (64u*1024u*1024u)
 #define RECORD 128u
 
@@ -28,7 +31,9 @@ static Channel state,job;
 static enum UpdateAction task;
 static pthread_t worker;
 static atomic_bool finished,cancelled;
-static bool started,checked;
+static bool started;
+static int64_t next_check;
+static char announced[20];
 
 static uint32_t field(const Receipt *r,size_t offset) {
     const unsigned char *p=r->bytes+offset;
@@ -184,11 +189,17 @@ static const char *install_release(Channel *ch,bool restore) {
     free(buf);
     if(!ok) return result;
     ch->view.pending=true;
-    return "Saved. Close Media and restart the loader to apply.";
+    ch->view.available=false;
+    return "Saved. Close Media and restart the service to apply.";
 }
 static void *perform(void *unused) {
     (void)unused;
-    const char *s=task==CHECK_NOW?check_release(&job):install_release(&job,task==RESTORE_OLD);
+    const char *s;
+    if(task==CHECK_NOW) {
+        s=check_release(&job);
+        if(job.view.available && job.view.managed && job.view.automatic && !atomic_load(&cancelled))
+            s=install_release(&job,false);
+    } else s=install_release(&job,task==RESTORE_OLD);
     snprintf(job.view.status,sizeof job.view.status,"%s",s);
     job.view.busy=false;
     atomic_store(&finished,true);
@@ -197,11 +208,12 @@ static void *perform(void *unused) {
 static void message(const char *s) {
     snprintf(state.view.status,sizeof state.view.status,"%s",s);
 }
-void updates_init(void) {
+void updates_init(int64_t now) {
     atomic_store(&cancelled,false);
     atomic_store(&finished,false);
     memset(&state,0,sizeof state);
-    checked=false;
+    next_check=now+START_DELAY;
+    announced[0]=0;
     if(!*nb_repo) {message("Offline build. Online updates are disabled.");return;}
     memcpy(state.current.bytes,nb_receipt,RECORD);
     char current[20];
@@ -212,39 +224,74 @@ void updates_init(void) {
     state.view.managed=matches_live(&state.current);
     state.view.backup=state.view.managed && load_previous(&state);
     char opt;
-    state.view.automatic=nb_read(PREFERENCE,&opt,1) && opt=='1';
-    message(state.view.managed?"Check for a signed GitHub release.":"Use /data/netBlocker/netBlocker.elf for in-app installs.");
+    state.view.automatic=state.view.managed && nb_read(PREFERENCE,&opt,1) && opt=='1';
+    message(!state.view.managed?"Update this copy through your loader.":
+        state.view.automatic?"New signed releases install automatically.":"You choose when to install new releases.");
+}
+static bool set_automatic(bool enabled) {
+    if(!replace(PREFERENCE,PREFERENCE ".tmp",(const unsigned char *)(enabled?"1":"0"),1,0600)) {
+        message("Could not save your preference.");
+        return false;
+    }
+    state.view.automatic=enabled;
+    return true;
 }
 void updates_request(enum UpdateAction action) {
     UpdateState *v=&state.view;
     if(!v->enabled || started || v->pending || action==UPDATE_IDLE) return;
-    if(action==AUTO_CHECK) {
-        if(replace(PREFERENCE,PREFERENCE ".tmp",(const unsigned char *)(v->automatic?"0":"1"),1,0600)) {
-            v->automatic=!v->automatic;
-            message(v->automatic?"Checks run at the first dashboard visit after startup.":"Automatic checks disabled.");
-        } else message("Could not save your preference.");
-        return;
+    if(action==AUTO_INSTALL) {
+        if(!v->managed || !set_automatic(!v->automatic)) return;
+        if(!v->automatic) {
+            message("Automatic installation off. We will notify you of updates.");
+            return;
+        }
+        // Recheck Latest rather than using a previously offered version.
+        action=CHECK_NOW;
     }
     if(action!=CHECK_NOW && (!v->managed ||
         !(action==INSTALL_NEW?v->available:action==RESTORE_OLD && v->backup))) return;
+    // A rollback must not immediately reinstall the version just rejected.
+    if(action==RESTORE_OLD && v->automatic && !set_automatic(false)) return;
     job=state;
     task=action;
     atomic_store(&finished,false);
     if(pthread_create(&worker,NULL,perform,NULL)) {message("Cannot start update worker.");return;}
     started=true;
     v->busy=true;
-    message(action==CHECK_NOW?"Checking GitHub...":action==RESTORE_OLD?"Verifying backup...":"Downloading and verifying...");
+    message(action==CHECK_NOW?(v->automatic?"Checking and installing signed updates...":"Checking GitHub..."):
+        action==RESTORE_OLD?"Verifying backup...":"Downloading and verifying...");
 }
-void updates_open(void) {
-    if(!checked && state.view.automatic) updates_request(CHECK_NOW);
-    checked=true;
+static void completed(int64_t now) {
+    pthread_join(worker,NULL);
+    started=false;
+    state=job;
+    UpdateState *v=&state.view;
+    if(task==CHECK_NOW) {
+        bool retry=!*v->latest || (v->automatic && v->available);
+        next_check=now+(retry?RETRY_INTERVAL:CHECK_INTERVAL);
+    }
+    char text[160];
+    if(v->pending) {
+        snprintf(text,sizeof text,"%s saved. Restart the netBlocker service to apply.",
+                 task==RESTORE_OLD?v->previous:v->latest);
+        platform_notice(text);
+    } else if(task==CHECK_NOW && v->available && strcmp(announced,v->latest)) {
+        strcpy(announced,v->latest);
+        snprintf(text,sizeof text,"%s available. %s",v->latest,
+            !v->managed?"Update through your loader.":
+            v->automatic?"Automatic install failed. Open Overview > Options.":
+            "Open netBlocker to update now or later.");
+        platform_notice(text);
+    }
+}
+void updates_tick(int64_t now,bool allow_check) {
+    if(started && atomic_load(&finished)) completed(now);
+    if(allow_check && !started && state.view.enabled && !state.view.pending && now>=next_check) {
+        next_check=now+RETRY_INTERVAL;
+        updates_request(CHECK_NOW);
+    }
 }
 bool updates_refresh(UpdateState *view) {
-    if(started && atomic_load(&finished)) {
-        pthread_join(worker,NULL);
-        started=false;
-        state=job;
-    }
     if(!memcmp(view,&state.view,sizeof *view)) return false;
     *view=state.view;
     return true;

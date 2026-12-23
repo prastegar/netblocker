@@ -236,6 +236,9 @@ static bool valid(const nb_view_state *v) {
     for(unsigned i=0;i<v->live.used;i++) if(v->live.events[i].reason>ROUTED) return false;
     if(v->dialog>=ROUTE_LIST && v->dialog<=LOOKUP_MENU && (v->routing.cursor>=FIRST_ROUTE+v->cfg.routes.count ||
        (v->routing.slot!=MAX_ROUTES && v->routing.slot>=v->cfg.routes.count))) return false;
+    if(v->dialog==UPDATE_OFFER && (v->update_row>1 || !v->updates.enabled ||
+       !v->updates.available || !*v->updates.latest || v->updates.automatic ||
+       v->updates.busy || v->updates.pending)) return false;
     if(v->dialog==LOOKUP_MENU && !v->diag.shown) return false;
     unsigned maxrow=0;
     switch(v->tab) {

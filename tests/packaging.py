@@ -173,7 +173,7 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
     installed=target/'sce_sys/param.json'
     inbox=root/'import'/'example.txt'
     inbox.write_bytes(b'example.org\n')
-    for version,size in [('01.003.001',64),('01.003.003',256),('01.004.000',256),('01.004.001',256),('01.004.002',256),('01.005.000',256),('01.006.000',256),('01.007.000',256),('01.007.001',256),('01.008.000',256)]:
+    for version,size in [('01.003.001',64),('01.003.003',256),('01.004.000',256),('01.004.001',256),('01.004.002',256),('01.005.000',256),('01.006.000',256),('01.007.000',256),('01.007.001',256),('01.008.000',256),('01.009.000',256)]:
         old_meta={**expected,'downloadDataSize':size,'contentVersion':version}
         installed.write_text(json.dumps(old_meta))
         boot.write_bytes(b'previous managed dashboard')
@@ -250,10 +250,47 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
         live.write_bytes(original)
         live.chmod(0o755)
         before=len(requests)
-        assert 'automatic=0' in run('o') and len(requests)==before
+        # The legacy auto-check preference must never grant install consent.
+        (root/'auto-check').write_bytes(b'1')
+        pref=root/'auto-install'
+        assert 'automatic=0' in run('od') and len(requests)==before
+        result=run('dooh')
+        assert 'automatic=0' in result and 'available=1' in result
+        assert result.count('NOTICE ')==1 and 'now or later' in result
+        assert len(requests)==before+4 and live.read_bytes()==original
+        assert not pref.exists()
+        # A failed check is retried in 30 minutes. No duplicate attempts while idle.
+        assets['/netBlocker.update']=b'bad'
+        before=len(requests)
+        assert 'available=0' in run('ssot') and len(requests)==before+4
+        assets['/netBlocker.update']=record
+        # Auto-install verifies the ELF, rejects damage and retries on schedule.
+        assets['/netBlocker.elf']=upgrade[:-1]
+        before=len(requests)
+        result=run('aot')
+        assert 'automatic=1' in result and 'pending=0' in result
+        assert result.count('NOTICE ')==1 and len(requests)==before+8
+        assert live.read_bytes()==original and pref.read_bytes()==b'1'
+        assets['/netBlocker.elf']=upgrade
+        # Unmanaged installations can receive alerts but never install.
+        live.rename(root/'loader-copy')
+        result=run('sa')
+        assert 'managed=0' in result and 'through your loader' in result and not live.exists()
+        assert 'automatic=0' in result and pref.read_bytes()==b'1'
+        (root/'loader-copy').rename(live)
+        before=len(requests)
+        result=run('shc')
+        assert 'pending=1' in result and 'Restart' in result and len(requests)==before+4
+        assert live.read_bytes()==upgrade and (root/'previous.bin').read_bytes()==signature+original
+        assert 'pending=1' in run('r',exe=live)
+        assert live.read_bytes()==original and pref.read_bytes()==b'0'
+        assert 'pending=0' in run('s') and live.read_bytes()==original
+        # Enable with no new release, then explicitly disable again.
+        assets['/netBlocker.update']=signature
         assert 'automatic=1' in run('a')
-        assert 'available=1' in run('oo') and len(requests)==before+2
         assert 'automatic=0' in run('a')
+        assert pref.read_bytes()==b'0'
+        print('PASS scheduler, prompt notice, auto-install, loader-only alerts and rollback disables automatic installs')
         assets['/netBlocker.update']=record[:-1]+bytes([record[-1]^1])
         assert 'Signature check failed' in run('ci') and live.read_bytes()==original
         assets['/netBlocker.update']=signature
@@ -278,7 +315,7 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
         assert policy.read_bytes()==b'keep settings' and (root/'cache/list').read_bytes()==b'keep list'
         srv.shutdown()
         thread.join()
-    print('PASS embedded TLS, opt-in checks, signed upgrades, corrupt and stale releases, verified rollback')
+    print('PASS embedded TLS, opt-in installs, signed upgrades, corrupt and stale releases, verified rollback')
     # Exercise the complete packaged service with its normal event loops.
     for name in ['src','tools','fonts','tests','VERSION','Makefile']:
         (backend/name).symlink_to(project/name)

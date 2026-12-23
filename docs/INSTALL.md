@@ -20,10 +20,10 @@ To build for a public update channel, see [Publishing signed releases](UPDATES.m
 
 ## Upgrading netBlocker
 
-1. Extract the complete 0.9.0 source in a new directory and run the macOS commands above. Keep your previous ELF as a backup. Each new release build creates a new pairing token.
+1. Extract the complete 0.10.0 source in a new directory and run the macOS commands above. Keep your previous ELF as a backup. Each new release build creates a new pairing token.
 2. Save your previous DNS settings. If using the local resolver, restore working DNS before stopping it. Back up `/data/netBlocker`. Close Media and stop the old service. If PLDMGR cannot show the old process, check for automatic startup before using a restart to clear it.
 3. Replace only `/data/netBlocker/netBlocker.elf`. Keep the managed Media directory, policy, imports and cache in place. Start the new ELF once in PLDMGR. Avoid starting it manually if it already ran automatically.
-4. Check `/data/netBlocker/install.log` for `0.9.0`, `01.009.000`, and `256 MiB`. After a ShadowMountPlus rescan, confirm `PPSA48753` points to `/data/homebrew/PPSA48753` with that version. Each release build pairs its own Media title and service. Use the title installed by this exact ELF.
+4. Check `/data/netBlocker/install.log` for `0.10.0`, `01.010.000`, and `256 MiB`. After a ShadowMountPlus rescan, confirm `PPSA48753` points to `/data/homebrew/PPSA48753` with that version. Each release build pairs its own Media title and service. Use the title installed by this exact ELF.
 5. Check `/data/netBlocker/service.log`. Look for TCP 19780 on loopback and UDP 53 on both `127.0.0.1` and `::1`. The process ID and heartbeat help distinguish a running service from an old log. During normal operation the heartbeat refreshes about every 30 seconds. A loader checkmark alone cannot establish listener health. An address-in-use error identifies a port conflict and leaves the owner unknown.
 6. Open Media, then **Overview → Options**. Check the version and UI resolution. Return to Overview and press Circle to see the closing guide. Close netBlocker through the system menu. Reopen Media and verify the service stayed up and the saved policy still works before restoring any local DNS selection.
 
@@ -49,7 +49,7 @@ Open **Activity → Options** and press Triangle. Switch to the game, reproduce 
 
 The 0.4.0 message “Pairing failed” could mean a rejected build or a socket permission error. Close Media completely, rescan the title and reopen it once before replacing any files. Keep only one running service. There is no separate token file to delete or copy.
 
-For 0.9.0, compare the public build ID on the waiting screen with the IDs in `install.log` and `service.log`. Every fresh release generates a new pair, even when the version number stays the same. Check the heartbeat again 45 seconds later. The log describes the last completed handshake since listener startup, so compare it with the current screen.
+For 0.10.0, compare the public build ID on the waiting screen with the IDs in `install.log` and `service.log`. Every fresh release generates a new pair, even when the version number stays the same. Check the heartbeat again 45 seconds later. The log describes the last completed handshake since listener startup, so compare it with the current screen.
 
 | Evidence | What to check |
 | --- | --- |
@@ -65,17 +65,17 @@ Keep `build/pairing.h` private. Only the public build ID is needed for compariso
 
 On older builds, avoid the Circle shortcut on the waiting screen. Hold the PS button to go home, highlight netBlocker in Media, press Options and select Close App.
 
-On 0.9.0 the waiting screen shows a Circle icon next to **How to close**. Circle opens the guide locally, without waiting for the ELF or closing the process. Cross or Circle returns to the previous screen. The same guide is available during imports and from dashboard tabs. Inside dialogs, Circle retains the existing back action. Continue using the PS5 system menu for actual closure.
+On 0.10.0 the waiting screen shows a Circle icon next to **How to close**. Circle opens the guide locally, without waiting for the ELF or closing the process. Cross or Circle returns to the previous screen. The same guide is available during imports and from dashboard tabs. Inside dialogs, Circle retains the existing back action. Continue using the PS5 system menu for actual closure.
 
 ![PS5 closing guide](close.png)
 
-If the old close prompt appears, verify the registered version is 01.009.000 and rescan the title. If a crash recurs, record whether it happened on opening the guide, dismissing it, or choosing Close App in the system menu. If available, retain the final dashboard lines from the launch diagnostic below. The service log belongs to the separate ELF. The error code alone does not establish a cause.
+If the old close prompt appears, verify the registered version is 01.010.000 and rescan the title. If a crash recurs, record whether it happened on opening the guide, dismissing it, or choosing Close App in the system menu. If available, retain the final dashboard lines from the launch diagnostic below. The service log belongs to the separate ELF. The error code alone does not establish a cause.
 
 ## Media launch error 0x80A40087
 
-If the PS5 shows CE-107694-7 and the kernel log reports `mountApp0Dir` with `0x80A40087`, the system rejected the download data size before starting the dashboard. The [PS5 error table](https://www.psdevwiki.com/ps5/Talk:Error_Codes) identifies this as `SCE_PROCESS_STARTER_ERROR_INVALID_DOWNLOAD_DATA_SIZE`. A [hardware report on firmware 13.00](https://github.com/cobanov/PS5LM/issues/164) documents the same rejection for an undersized reservation. The earlier netBlocker title requested 64 MiB on firmware 13.40. Version 0.9.0 retains the 256 MiB reservation from 0.3.3 in `sce_sys/param.json`. This is a local storage reservation for the title.
+If the PS5 shows CE-107694-7 and the kernel log reports `mountApp0Dir` with `0x80A40087`, the system rejected the download data size before starting the dashboard. The [PS5 error table](https://www.psdevwiki.com/ps5/Talk:Error_Codes) identifies this as `SCE_PROCESS_STARTER_ERROR_INVALID_DOWNLOAD_DATA_SIZE`. A [hardware report on firmware 13.00](https://github.com/cobanov/PS5LM/issues/164) documents the same rejection for an undersized reservation. The earlier netBlocker title requested 64 MiB on firmware 13.40. Version 0.10.0 retains the 256 MiB reservation from 0.3.3 in `sce_sys/param.json`. This is a local storage reservation for the title.
 
-1. Build the new source as above. The release output should show `contentVersion 01.009.000` and `downloadDataSize 256 MiB`. You can upgrade directly from 0.3.1.
+1. Build the new source as above. The release output should show `contentVersion 01.010.000` and `downloadDataSize 256 MiB`. You can upgrade directly from 0.3.1.
 2. Close Media and stop the earlier netBlocker service. Replace only `/data/netBlocker/netBlocker.elf` and run the new ELF once. A duplicate instance exits while the previous service is running. Leave the existing policy, imports, cache and managed title in place.
 3. Check `/data/netBlocker/install.log` for the verified Media files, version and size. The installer restores the expected permissions, including 0755 for the executable and loadable modules and 0644 for ordinary data files. Do not assign 0777 recursively.
 4. Allow ShadowMountPlus to rescan. If the registration still shows an older version, run a rescan from its Library after the files have settled. Check with `python3 tools/check_launch.py 192.168.1.50 --registration` using your console's address. The command queries the registered source and version without reading logs. The folder should be `/data/homebrew/PPSA48753`. Open **Media → netBlocker** once the new version is registered.

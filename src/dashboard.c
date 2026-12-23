@@ -1,5 +1,5 @@
-// One local control session. Only this worker owns the UI, writes policy,
-// or performs HTTPS. The DNS thread continues polling throughout.
+// This worker owns the UI and writes policy. A separate update worker
+// handles release transfers while DNS continues polling.
 #include "dashboard.h"
 #include "routing.h"
 #include "catalog.h"
@@ -89,9 +89,6 @@ static void session(int fd) {
     ui.damaged=!read_config(&ui.cfg,STATE);
     if(ui.damaged) defaults(&ui.cfg);
     ui.col=(int)ui.cfg.mode;
-#ifdef NB_BUNDLE
-    updates_open();
-#endif
     bool changed=true;
     uint32_t id=1;
     unsigned start=(unsigned)monotonic_ms(),last=0;
@@ -103,6 +100,7 @@ static void session(int fd) {
         if(changed || ui.now-last>=500) {
             if(refresh()) changed=true;
 #ifdef NB_BUNDLE
+            updates_tick(monotonic_ms(),ui.dialog==NORMAL || ui.dialog==UPDATE_PANEL);
             if(updates_refresh(&ui.updates)) changed=true;
 #endif
             last=ui.now;
@@ -125,6 +123,8 @@ static void session(int fd) {
             updates_refresh(&ui.updates);
         }
 #endif
+        // Offer only on an idle input frame, after processing recovery and dialogs.
+        if(!key && offer_update(&ui)) changed=true;
         if(catalog_tick(&ui)) changed=true;
         if(ui.dialog==DIAGNOSTICS) {
             DiagPage previous=ui.diag;
@@ -155,10 +155,14 @@ static void session(int fd) {
 static void *serve(void *unused) {
     (void)unused;
 #ifdef NB_BUNDLE
-    updates_init();
+    updates_init(monotonic_ms());
 #endif
     struct pollfd p={.fd=listener_fd,.events=POLLIN};
     while(!atomic_load(&stopping)) {
+#ifdef NB_BUNDLE
+        // The dashboard socket can be idle for the entire game session.
+        updates_tick(monotonic_ms(),true);
+#endif
         int rc=poll(&p,1,200);
         if(rc<0) {
             if(errno==EINTR) continue;

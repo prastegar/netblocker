@@ -699,7 +699,7 @@ static void directory_view(const nb_view_state *u) {
 }
 static void update_panel(const nb_view_state *u) {
     const UpdateState *v=&u->updates;
-    const char *names[]={"Check for updates","Check on first dashboard visit","Download and install","Restore previous version"};
+    const char *names[]={"Check for updates","Automatic updates","Download and install","Restore previous version"};
     const char *values[]={v->busy?"Working":v->enabled?"GitHub":"Offline",NULL,
                           v->available?v->latest:"Unavailable",v->backup?v->previous:"No backup"};
     panel(283,108,1034,666,25,PANEL,0x43627b);
@@ -711,18 +711,28 @@ static void update_panel(const nb_view_state *u) {
     snprintf(output,sizeof output,"UI   %d x %d",W,H);
     right(1250,246,2,MUTED,output);
     box(348,278,904,1,0,EDGE);
+    bool can_check=v->enabled && !v->busy && !v->pending;
+    bool managed=can_check && v->managed;
+    const bool actions[]={can_check,managed,managed && v->available,managed && v->backup};
     for(int i=0;i<4;i++) {
         int y=336+77*i;
-        bool active=v->enabled && !v->busy && !v->pending &&
-            (i<2 || (v->managed && (i==2?v->available:v->backup)));
+        bool active=actions[i];
         if(u->update_row==i) focus(340,y-37,920,65);
         txt(374,y+4,3,active?FG:DIM,names[i]);
         if(i==1) switch_control(1194,y-4,v->automatic,active);
         else right(1225,y+4,2,active?GREEN:MUTED,values[i]);
     }
     box(348,614,904,1,0,EDGE);
-    fit(350,665,2,BLUE,*v->status?v->status:"Offline build. Online updates are disabled.",900);
-    bool selectable=v->enabled && !v->busy && !v->pending;
+    const char *note=*v->status?v->status:"Offline build. Online updates are disabled.";
+    bool explain=u->update_row==1 && can_check;
+    fit(350,explain?649:665,2,BLUE,note,900);
+    if(explain) {
+        const char *hint=!v->managed?"In-app installs require a matching /data/netBlocker/netBlocker.elf.":
+            v->automatic?"On   /   Signed updates install in the background. Restart to apply.":
+                         "Off   /   Ask before installing. Turn on to install the latest release.";
+        fit(350,682,1,MUTED,hint,900);
+    }
+    bool selectable=actions[u->update_row];
     PROMPTS(800,723,{PAD_UD,"Navigate"},{selectable?ACCEPT:NONE,u->update_row==1?"Toggle":"Select"},{BACK,"Back"});
 }
 static const char *listener_label(int error) {
@@ -761,6 +771,27 @@ static void recovery_panel(const nb_view_state *u) {
 static void dialog(const nb_view_state *u) {
     for(int j=0;j<H;j++)for(int i=0;i<W;i++)dot(i,j,0x020712,197);
     if(u->dialog==DNS_RECOVERY) {recovery_panel(u);return;}
+    if(u->dialog==UPDATE_OFFER) {
+        const UpdateState *v=&u->updates;
+        panel(286,202,1028,496,24,PANEL,0x43627b);
+        txt(344,270,1,GREEN,"SIGNED UPDATE AVAILABLE");
+        fmt(344,342,5,FG,"netBlocker %s",v->latest);
+        right(1252,338,2,MUTED,"Running   " NB_VERSION);
+        box(344,375,912,1,0,EDGE);
+        if(v->managed) {
+            txt(344,427,2,FG,"Keep your rules and save a backup of the current version.");
+            txt(344,467,2,MUTED,"DNS stays active. Restart the service when ready to apply the update.");
+            button(344,512,444,"Update now",u->update_row==0,false);
+            button(812,512,444,"Later",u->update_row==1,false);
+            PROMPTS(800,638,{PAD_LR,"Choose"},{ACCEPT,"Select"},{BACK,"Later"});
+        } else {
+            txt(344,427,2,FG,"This copy is managed outside netBlocker.");
+            txt(344,467,2,MUTED,"Update it in PLDMGR or replace the ELF used by your loader.");
+            button(344,512,912,"Got it",true,false);
+            PROMPTS(800,638,{ACCEPT,"Dismiss"},{BACK,"Back"});
+        }
+        return;
+    }
     if(u->dialog==UPDATE_PANEL) {update_panel(u);return;}
     if(u->dialog==EDIT_PROFILE) {profile_editor(u);return;}
     if(u->dialog==TYPING) {
@@ -809,9 +840,9 @@ static void dialog(const nb_view_state *u) {
         const char *t="", *d="";
         switch(u->dialog) {
         case CONFIRM_NEW:t="Install the verified update?";
-            d="Your rules stay in place. Restart the loader to use the new release.";break;
+            d="Your rules stay in place. Restart the service to use the new release.";break;
         case CONFIRM_OLD:t="Restore the previous release?";
-            d="Your rules stay in place. Restart the loader to complete the restore.";break;
+            d="Automatic updates will turn off. Restart the service to finish restoring.";break;
         case INSPECT:t="Create personal rule";d=u->inspected.domain;break;
         case EXIT_APP:t="Close netBlocker?";d="The separate DNS service can continue running.";break;
         case START_PROFILE:t="Start a 30-minute session?";

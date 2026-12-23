@@ -159,8 +159,10 @@ int main(void) {
     step(&controls,DOWN);step(&controls,ACCEPT);
     assert(controls.dialog==UPDATE_PANEL && !controls.request);
     controls.updates.enabled=true;
+    step(&controls,ACCEPT);assert(!controls.request);
+    controls.updates.managed=true;
     step(&controls,ACCEPT);
-    assert(controls.request==AUTO_CHECK);
+    assert(controls.request==AUTO_INSTALL);
     puts("PASS  directional switches, cancellation, pause review and update availability");
     static UI recovery;
     Status down={.dns4_error=EADDRINUSE,.dns6_error=EPERM};
@@ -187,7 +189,7 @@ int main(void) {
     step(&menu,ACCEPT);assert(!menu.request);
     menu.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.backup=true};
     step(&menu,ACCEPT);assert(menu.request==CHECK_NOW);menu.request=UPDATE_IDLE;
-    step(&menu,DOWN);step(&menu,ACCEPT);assert(menu.request==AUTO_CHECK);menu.request=UPDATE_IDLE;
+    step(&menu,DOWN);step(&menu,ACCEPT);assert(menu.request==AUTO_INSTALL);menu.request=UPDATE_IDLE;
     step(&menu,DOWN);step(&menu,ACCEPT);assert(menu.dialog==CONFIRM_NEW && !menu.request);
     step(&menu,BACK);assert(menu.dialog==UPDATE_PANEL && !menu.request);
     step(&menu,ACCEPT);step(&menu,ACCEPT);assert(menu.request==INSTALL_NEW);menu.request=UPDATE_IDLE;
@@ -196,6 +198,26 @@ int main(void) {
     menu.updates.pending=true;
     step(&menu,ACCEPT);assert(!menu.request && menu.dialog==UPDATE_PANEL);
     step(&menu,BACK);assert(menu.dialog==NORMAL);
-    puts("PASS controller update options, install and rollback confirmations");
+    static UI offer;
+    offer.updates=(UpdateState){.managed=true,.enabled=true,.available=true,.latest="1.0.1"};
+    offer.dialog=DNS_RECOVERY;assert(!offer_update(&offer));
+    offer.dialog=TYPING;assert(!offer_update(&offer));
+    offer.dialog=NORMAL;offer.updates.busy=true;assert(!offer_update(&offer));
+    offer.updates.busy=false;offer.updates.automatic=true;assert(!offer_update(&offer));
+    offer.updates.automatic=false;
+    assert(offer_update(&offer) && offer.dialog==UPDATE_OFFER && offer.update_row==1);
+    step(&offer,ACCEPT);assert(offer.dialog==NORMAL && !offer.request && !offer_update(&offer));
+    strcpy(offer.updates.latest,"1.0.2");
+    assert(offer_update(&offer));
+    step(&offer,LEFT);step(&offer,BACK);
+    assert(!offer.request && offer.dialog==NORMAL && !offer_update(&offer));
+    step(&offer,OPTIONS);step(&offer,ACCEPT);assert(offer.request==CHECK_NOW);
+    offer.request=UPDATE_IDLE;
+    assert(offer_update(&offer));step(&offer,LEFT);step(&offer,ACCEPT);
+    assert(offer.request==INSTALL_NEW && offer.dialog==UPDATE_PANEL);
+    offer.request=UPDATE_IDLE;offer.updates.managed=false;
+    strcpy(offer.updates.latest,"1.0.3");assert(offer_update(&offer));
+    step(&offer,LEFT);step(&offer,ACCEPT);assert(!offer.request && offer.dialog==UPDATE_PANEL);
+    puts("PASS update prompt, Later, loader copies, automatic toggle and rollback controls");
     return 0;
 }

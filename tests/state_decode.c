@@ -29,6 +29,7 @@ int main(void) {
     assert(view.row==1 && view.dialog==REMOVE); memcpy(&saved,&view,sizeof view);
     for(size_t i=0;i<n;i++) reject(i);
     reject(n+1); bytes[3]=NB_STATE_SCHEMA+1; reject(n);
+    ui.dialog=UPDATE_OFFER; reject(encode()); ui.dialog=REMOVE;
     ui.live.games[0].denied=10;reject(encode());ui.live.games[0].denied=4;
     ui.row=0; reject(encode()); ui.row=1;
     ui.cfg.resolver=3; reject(encode()); ui.cfg.resolver=0;
