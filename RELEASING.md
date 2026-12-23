@@ -76,7 +76,9 @@ If no run starts, or assets were still becoming available, run **Publish PLDMGR 
 
 ## Request a default mirror listing
 
-Once the stable feed works, fill in the confirmed compatibility results and redistribution permission in `release/listing-request.md`. Submit the request to [PS5 Payloads Mirror issues](https://github.com/itsPLK/ps5-payloads-mirror/issues/new/choose). The maintainers decide on inclusion.
+The packager includes the [project license](LICENSE) in the installed `assets/BUILD.txt` alongside separate third-party notices. Before release, verify that the tag contains the license, the release notes link to that exact revision and the bundled dependencies permit the planned distribution. Keep the three existing release assets.
+
+Once the stable feed works, fill in the confirmed compatibility results and check the mirror terms in `release/listing-request.md`. Submit the request to [PS5 Payloads Mirror issues](https://github.com/itsPLK/ps5-payloads-mirror/issues/new/choose). The maintainers decide on inclusion.
 
 ## Offline checks
 

@@ -2,6 +2,12 @@
 
 For console setup and everyday use, see the [user guide](README.md).
 
+## Contribution terms
+
+Read the [project license](LICENSE) before contributing. Only submit material you have the right to license under those terms. Keep third-party notices intact and identify any new dependencies and their licenses. Disable AI assistants and automated AI review for files covered by this license.
+
+Contributors keep copyright in their work. The public license grants no commercial rights. Before including outside contributions in a commercial offer, the maintainer must obtain any additional rights needed from the relevant contributors in writing.
+
 ## Build a PS5 release on macOS
 
 Start in a fresh source directory with Homebrew and Python 3 installed. From the directory containing the Makefile, run

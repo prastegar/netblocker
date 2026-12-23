@@ -147,6 +147,11 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
         return stat.S_IMODE(p.stat().st_mode)
     run('install',mask=0o022)
     files=pkg.paired_files(work,rev)
+    terms=Path('LICENSE').read_bytes()
+    assert terms.strip() and (target/'assets/BUILD.txt').read_bytes().endswith(b'\n'+terms)
+    assert files['assets/Inter-OFL.txt']==Path('fonts/OFL.txt').read_bytes()
+    assert files['assets/native-LICENSE']==(t/'LICENSE').read_bytes()
+    assert files['assets/native-NOTICES.md']==(t/'THIRD_PARTY_NOTICES.md').read_bytes()
     assert files['assets/PS-Game-State-Lib-LICENSE.txt']==b'simulated detector notice'
     assert files['assets/PS-Game-State-Lib.txt'].strip().endswith(b'/'+b'b'*40)
     for name,content in files.items():
