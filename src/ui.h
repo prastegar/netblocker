@@ -14,6 +14,8 @@ typedef struct {
     bool catalog_request,catalog_reload;
     UpdateState updates;
     int update_row;
+    char offered[20];
+    bool offer_from_panel;
     enum UpdateAction request;
     Profile draft;
     int edit_row;
@@ -32,6 +34,7 @@ typedef struct {
     char pending_source[SOURCE],pending_path[512];
 } UI;
 bool manual_active(const UI *);
+bool offer_update(UI *);
 void step(UI *,int);
 void type_char(UI *,char);
 void notify(UI *,const char *);

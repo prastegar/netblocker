@@ -2,30 +2,47 @@
 
 ## Using the controller
 
-Open **Overview → Options** to see the running version, latest checked version and available actions. The system update DNS preset is independent of netBlocker app updates.
+Open **Overview → Options** and highlight **Automatic updates**. Press **✕** to turn it on or off. Your choice is saved on the console. This setting only affects netBlocker.
 
-![Example of a configured release channel with illustrative versions](updates.png)
+![Automatic updates turned off](updates.png)
 
-1. Select **Check for updates**. A configured build checks a small signed record from its GitHub repository. Automatic checks start disabled. Enabling them requests one check on the first dashboard visit after each service start.
-2. Select **Download and install** and confirm with Cross. You can keep using the dashboard during the transfer. No install happens from a check alone.
-3. Wait for **Restart required**. Close Media. Restore normal DNS before interrupting the resolver, then restart the service using the same managed file. Let ShadowMountPlus refresh the title before reopening it.
-4. To go back after an upgrade, choose **Restore previous version**, confirm and restart the service again. The restore action verifies the saved ELF again and leaves your current rules and list files in place. Keep your own data backup before updates that change the policy format.
+| Setting | What happens when a newer signed release is available |
+| --- | --- |
+| **Off** (default) | You get a console notification. On Overview or in the updates panel, choose **Update now** to download and install, or **Later** to keep using your version. |
+| **On** | Turning this on checks immediately. A newer release downloads and installs in the background. A notification tells you when to restart the service. |
 
-When a release cannot be downloaded or verified, the current service continues to run. When the dashboard cannot start after an upgrade, use your computer to put a trusted earlier ELF back at the managed path. The file `previous.bin` includes a verification record and cannot be launched directly.
+![A simulated upgrade from 0.10.0 to 0.10.1](offer.png)
+
+**Later** is selected first. Press **○** or confirm **Later** to dismiss the offer for this dashboard session. Reopen the dashboard or select **Check for updates** to see it again. You can also select **Download and install** after deferring. With automatic updates on, a manual check also installs a newer signed release.
+
+A signed build schedules a check about 30 seconds after the service starts, even if Media is closed. It checks again every 12 hours and retries a failed check or automatic installation after 30 minutes. Checks may wait while a dialog is open. The service announces a particular available version once per run. It reads a small signed record from GitHub even when automatic installation is off. An older preference for automatic checks does not enable automatic installs.
+
+### Which copy gets updated?
+
+The loader should start `/data/netBlocker/netBlocker.elf`. In-app installation requires that file to match the running build. If the file is absent or different, a signed build still announces releases and directs you to your loader. If PLDMGR keeps its own copy, update it in PLDMGR. Avoid maintaining two copies. An offline build has no release channel and makes no update checks.
+
+### Activate or restore a version
+
+1. Wait for **Restart required**. The current service keeps filtering while you play. Your settings and lists stay in place.
+2. When ready, restore your previous working DNS settings, close Media and stop the old service. Start the updated ELF once with the same loader. Let ShadowMountPlus refresh the title before reopening it.
+3. Check the running version under **Overview → Options**. Once DNS is online, reapply local DNS and confirm lookups in **Activity**.
+4. To go back after an upgrade, choose **Restore previous version**, confirm and repeat the restart steps. Restoring turns automatic installation off so the rejected release stays off your console until you choose to install it again.
+
+If the download or verification fails, the current ELF stays in place. Check the status under **Overview → Options**. If an upgrade prevents Media from starting, restore working DNS, stop the service and put a trusted earlier ELF back at the managed path. The file `previous.bin` contains a verification record and cannot be launched directly. Keep a separate backup of your data before upgrades that change the policy format.
 
 ## Publishing signed releases
 
-For local use, plain `make release` builds an offline installer. To offer upgrades to users, choose a public GitHub repository you control and build with the same repository name and signing key each time. Substitute your actual owner and repository in this example.
+For local use, plain `make release` builds an offline installer. For the public `prastegar/netblocker` channel, use the same signing key on your Mac for every release. The following commands build and verify local files without uploading them.
 
 ```sh
 make setup
-make release NB_REPOSITORY=your-owner/netBlocker
-(cd release && shasum -a 256 -c netBlocker.elf.sha256)
+bash tools/release.sh build
+bash tools/release.sh check
 ```
 
 The first channel build creates a private Ed25519 key in `~/Library/Application Support/netBlocker/` with mode 0600. Keep an encrypted backup. Keep this file private and out of the repository and release assets. Losing it requires a manual installation to establish trust in a new key. Check the printed key creation message if you move to another Mac. The public verification key is embedded in the ELF.
 
-Before subsequent releases, increase the three numeric components in `VERSION` as appropriate and match the native content version in `native/sce_sys/param.json`. For example, 0.9.0 maps to 01.009.000. The first field uses the major number plus one. Test the final file on hardware.
+Before subsequent releases, increase the three numeric components in `VERSION` as appropriate and match the native content version in `native/sce_sys/param.json`. For example, 0.10.0 maps to 01.010.000. The first field uses the major number plus one. Test the final file on hardware.
 
 Publish these three assets on the same public GitHub release. Mark stable builds Latest. See [the publishing guide](../RELEASING.md) for the draft helper, pre-releases and automatic PLDMGR catalogs on GitHub Pages.
 

@@ -1,4 +1,4 @@
-# Verification for 0.9.0
+# Verification for 0.10.0
 
 ## Repeat the host checks
 
@@ -31,7 +31,7 @@ The SDL tests use the GNU linker's wrapping support to inject real SDL controlle
 | Desktop shutdown | Circle while offline, Circle and system termination during a stalled handshake, teardown order, reconnect after a broken handshake and paired startup |
 | Platform | Simulated console network initialization failure, pool failure, valid pool ID zero, repeated startup and cleanup |
 | Installation | Managed 0.3.1, 0.3.3, 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.6.0, 0.7.0, 0.7.1 and 0.8.0 metadata upgrades, retained data and backup, file repair, modes, interrupted swaps, unexpected files and symbolic links |
-| Updates and transfer | Embedded trust store, opt-in checks, signed upgrade and rollback fixtures, simulated FTP transfer, read-only web and registration diagnostics |
+| Updates and transfer | Embedded trust store, timed checks, opt-in installation, deferred prompts, loader-only alerts, invalid downloads and signed rollback fixtures, simulated FTP transfer, read-only web and registration diagnostics |
 
 The local Linux run used GCC and the installed SDL2 runtime with temporary ABI declarations because the development headers were unavailable. Those declarations are excluded from the archive. The included CI workflow installs the SDL2 development package. For the previous 0.4.0 build, AddressSanitizer and UndefinedBehaviorSanitizer covered state decoding and seven 4K views. Leak detection was disabled because it could not run under tracing.
 
@@ -45,12 +45,21 @@ Check the picker against ShadowMountPlus 1.7 BETA12 and compare displayed names 
 
 The native socket option, PS5 shell closure, macOS cross-build, PS5 linking, actual Media registration and runtime behavior are unverified. A host test cannot confirm the cause or resolution of CE-108255-1.
 
-1. Build on macOS, verify the output checksum, then follow the [upgrade instructions](INSTALL.md#upgrading-netblocker). Check loader size limits. Confirm that registration shows PPSA48753 and 01.009.000.
+1. Build on macOS, verify the output checksum, then follow the [upgrade instructions](INSTALL.md#upgrading-netblocker). Check loader size limits. Confirm that registration shows PPSA48753 and 01.010.000.
 2. On firmware 13.40 with PLDMGR and ShadowMountPlus 1.7 BETA12, check the service log, PID and changing heartbeat. Verify the policy and list files survived the upgrade.
 3. Check DualSense navigation, Options, text entry and shoulder buttons. Read the UI dimensions in Overview → Options. Inspect both waiting and connected screens at the available output modes. Measure memory and responsiveness at 4K.
 4. Check the Circle guide and dismiss it with Cross. Close through the system menu and reopen. Confirm DNS remains active and a new lookup appears in Activity. Check a list refresh and the console's HTTPS trust store behavior.
 5. For the offline test, restore working DNS before stopping the service. Start the already installed Media title with no running ELF. Press Circle on the waiting screen. Verify that it opens the guide and that Circle again dismisses it. Start the paired ELF once, verify automatic connection and test closure through the system menu.
 6. If a failure recurs, capture the screen state, error code, logs and final dashboard teardown stage if available. Remove private details before sharing.
+
+## Test the updater on PS5
+
+Use two builds from the same signing key with increasing version numbers. Test on a dedicated release channel before distributing a stable update. Public drafts and pre-releases do not exercise the Latest download route. Keep a backup of the initial ELF and settings.
+
+1. With the older build at the managed path and automatic updates off, leave Media closed for at least 30 seconds. Verify the console notice. Open Media, select **Later** and confirm the same version stays installed. Reopen Media and select **Update now**.
+2. Confirm lookups continue until you choose to restart. Follow the [activation steps](UPDATES.md#activate-or-restore-a-version). Verify the running version, updated tile, saved rules and DNS activity.
+3. Restore the earlier release and restart. Turn **Automatic updates** on. Verify a new release is saved without a prompt. Restart and confirm the setting was retained. Roll back once more and check that automatic installation is off.
+4. With only a PLDMGR-managed copy outside the managed path, verify notification and loader guidance. Check that the loader copy is unchanged.
 
 ## Additional sample views
 

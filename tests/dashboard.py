@@ -33,7 +33,7 @@ def frame(s,key=0):
         return -1 if kind==7 else 0
     assert kind==4 and 4<=size<=1024*1024
     payload=read(s,size)
-    assert payload[:4]==b'\0\0\0\5'
+    assert payload[:4]==b'\0\0\0\6'
     return size
 def dns(domain,ipv6=False):
     q=struct.pack('!HHHHHH',2359,256,1,0,0,0)+b''.join(bytes([len(x)])+x.encode() for x in domain.split('.'))+b'\0\0\1\0\1'
@@ -53,7 +53,10 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
         daemon.chmod(0o755)
     else:
         daemon=build/'netblockerd'
-    d=subprocess.Popen([daemon],cwd=temp)
+    # The signed fixture must not contact a public release host.
+    env=dict(os.environ)
+    if bundled: env.update(https_proxy="http://127.0.0.1:1",no_proxy="",NO_PROXY="")
+    d=subprocess.Popen([daemon],cwd=temp,env=env)
     try:
         for i in range(100):
             assert d.poll() is None
@@ -99,7 +102,7 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
             assert (Path(temp)/'homebrew/PPSA48753/eboot.bin').is_file()
             with pair() as s:
                 for key in [11,2,5,6]:assert frame(s,key)
-            assert (root/'auto-check').read_bytes()==b'1'
+            assert (root/'auto-install').read_bytes()==b'1'
         else:
             assert not (root/'policy.txt').exists()
         (root/'import'/'hosts.txt').write_text('ads.example.org\n')
@@ -167,7 +170,10 @@ with tempfile.TemporaryDirectory(dir=build) as temp, \
         daemon=root/'netBlocker.elf'
         shutil.copyfile(bundled,daemon)
         daemon.chmod(0o755)
-    d=subprocess.Popen([daemon],cwd=temp)
+    # The signed fixture must not contact a public release host.
+    env=dict(os.environ)
+    if bundled: env.update(https_proxy="http://127.0.0.1:1",no_proxy="",NO_PROXY="")
+    d=subprocess.Popen([daemon],cwd=temp,env=env)
     try:
         if bundled:
             def status_has(s):

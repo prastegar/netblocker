@@ -4,7 +4,7 @@ The [GitHub release](https://github.com/prastegar/netblocker/releases) carries t
 
 ## Enable GitHub Pages once
 
-1. Merge the kit into the default branch of `prastegar/netblocker`. Include both files under **.github/workflows**. If your file manager hides the directory, use `unzip -o netBlocker-0.9.0-pages.zip` from the repository root with the archive path adjusted as needed.
+1. Include the Pages and CI workflows under **.github/workflows** on the default branch of `prastegar/netblocker`.
 2. Open [Settings → Pages](https://github.com/prastegar/netblocker/settings/pages). Under **Build and deployment → Source**, select **GitHub Actions**. Use the existing workflows in this kit.
 3. This workflow deploys the entire repository Pages site. If you already host another site there, merge the catalog output into its deployment before enabling this one. The kit assumes the default project URL and a public repository.
 
@@ -14,7 +14,7 @@ No signing key, personal access token or separate hosting branch is needed in Gi
 
 Keep your tested binary, tag and target commit. Do **not** rerun build or draft just to switch catalogs.
 
-1. With the original three signed files in `release/`, run `bash tools/release.sh prepare` to refresh both Markdown drafts. Save any custom edits first. If you only have the draft online, edit the PLDMGR paragraph directly using [the template](publishing/v0.9.0/release-notes.md). Preserve its existing checksum.
+1. From the 0.9.0 checkout with the original three signed files in `release/`, run `bash tools/release.sh prepare` to refresh both Markdown drafts. Save any custom edits first. If you only have the draft online, edit the PLDMGR paragraph directly using [the template](publishing/v0.9.0/release-notes.md). Preserve its existing checksum.
 2. Open the existing draft in [Releases](https://github.com/prastegar/netblocker/releases). Check the tag is `v0.9.0`. Remove only the two JSON attachments, `payloads.json` and `icons.json`. Check the three files below are present and paste the updated notes.
 3. Publish as a pre-release after testing. In [Actions → Publish PLDMGR catalog](https://github.com/prastegar/netblocker/actions/workflows/catalog-pages.yml), choose **Run workflow** on the default branch. This covers older draft commits that lack the release trigger. Only public assets can be read.
 4. Follow the [verification steps](#verify-the-deployment) using Preview. The stable URL appears after the first stable release.
@@ -23,7 +23,7 @@ If 0.9.0 is already public, keep its existing attachments for old clients. Trigg
 
 ## Build the next release on macOS
 
-Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.9.0 uses `01.009.000`. Copy the two Markdown templates from [publishing/v0.9.0](publishing/v0.9.0) into the new tag directory and update the version, links, compatibility and features. The JSON previews are illustrative. Pages regenerates its catalog from public assets and its icon from the app artwork.
+Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.10.0 uses `01.010.000`. Copy the two Markdown templates from [publishing/v0.10.0](publishing/v0.10.0) into the new tag directory and update the version, links, compatibility and features. The JSON previews are illustrative. Pages regenerates its catalog from public assets and its icon from the app artwork.
 
 Commit and push the tested source before building. Confirm the GitHub host checks pass. From the project root run
 
@@ -55,7 +55,7 @@ For a new CLI draft, install GitHub CLI and sign in first. The helper requires a
 bash tools/release.sh draft
 ```
 
-Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.9.0` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
+Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.10.0` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
 
 ## Verify the deployment
 

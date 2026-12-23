@@ -8,7 +8,7 @@
   "conceptId": "48753",
   "contentBadgeType": 2,
   "contentId": "UP9000-PPSA48753_00-NETBLOCKER000001",
-  "contentVersion": "01.009.000",
+  "contentVersion": "01.010.000",
   "downloadDataSize": 256,
   "kernel": {"flexibleMemorySize": 268435456},
   "localizedParameters": {

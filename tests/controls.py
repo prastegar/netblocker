@@ -35,6 +35,8 @@ def switch(sequence, x, y, enabled):
 switch('10 10 3', 1477, 178, True)
 switch('10 10 3 5', 1477, 178, False)
 switch('11 2', 1194, 409, False)
+switch('auto', 1194, 409, True)
+assert region('offer', (339,505,1260,590)) != region('offer 3', (339,505,1260,590))
 switch('routing 5 2 2 2 2 2', 889, 613, False)
 switch('routing 5 2 2 2 2 2 5', 889, 613, True)
 switch('routing 5 2 2 2 2 2 2', 889, 672, True)

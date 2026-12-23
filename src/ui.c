@@ -522,9 +522,34 @@ static void app_input(UI *u,int key) {
         u->edit_row=1;u->dialog=EDIT_PROFILE;
     }
 }
+// Do not interrupt an editor, diagnostics or DNS recovery. Later lasts for
+// this dashboard session and this release only.
+bool offer_update(UI *u) {
+    UpdateState *v=&u->updates;
+    if(!v->enabled || !v->available || v->busy || v->pending || v->automatic ||
+       !*v->latest || !strcmp(u->offered,v->latest) || u->message_until>u->now ||
+       (u->dialog!=UPDATE_PANEL && (u->dialog!=NORMAL || u->tab!=HOME))) return false;
+    strcpy(u->offered,v->latest);
+    u->offer_from_panel=u->dialog==UPDATE_PANEL;
+    u->update_row=1; // Later has initial focus, so an extra press cannot install.
+    u->dialog=UPDATE_OFFER;
+    return true;
+}
 void step(UI *u,int k) {
     if(k==NONE || u->dialog==WORKING) return;
     u->message_until=0;
+    if(u->dialog==UPDATE_OFFER) {
+        const UpdateState *v=&u->updates;
+        if(k==LEFT || k==RIGHT) u->update_row=k==RIGHT;
+        if(k==BACK || k==ACCEPT) {
+            bool install=k==ACCEPT && !u->update_row && v->managed &&
+                         v->available && !v->pending && !v->busy;
+            u->dialog=install || u->offer_from_panel?UPDATE_PANEL:NORMAL;
+            u->update_row=install?2:0;
+            if(install) u->request=INSTALL_NEW;
+        }
+        return;
+    }
     if(u->dialog==APP_PICKER) {app_input(u,k);return;}
     if(u->dialog==NORMAL && u->tab==PROFILES && k==OPTIONS) {browse(u,NEW_PROFILE);return;}
     if(u->dialog==LOOKUP_MENU) {lookup_input(u,k);return;}
@@ -576,8 +601,11 @@ void step(UI *u,int k) {
         const UpdateState *v=&u->updates;
         if(k!=ACCEPT || v->busy || v->pending || !v->enabled) return;
         switch(u->update_row) {
-        case 0:u->request=CHECK_NOW;break;
-        case 1:u->request=AUTO_CHECK;break;
+        case 0:u->offered[0]=0;u->request=CHECK_NOW;break;
+        case 1:
+            if(v->managed) u->request=AUTO_INSTALL;
+            else notify(u,"Use your loader to update this copy.");
+            break;
         case 2:
             if(v->managed && v->available) u->dialog=CONFIRM_NEW;
             else notify(u,v->managed?"Check for updates first":"Start the managed ELF to install updates");

@@ -36,7 +36,7 @@ static void sample_apps(UI *u) {
 int main(int argc,char **argv) {
     static UI u;
     defaults(&u.cfg);
-    if(argc>1 && atoi(argv[1])==OPTIONS) u.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.latest="0.9.1",
+    if(argc>1 && atoi(argv[1])==OPTIONS) u.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.latest="0.10.1",
                             .status="A verified release is available."};
     u.live.revision=1;u.live.count=4;
     const char *d[]={"ps5.np.playstation.net","us.np.stun.playstation.net","telemetry-console.api.playstation.com","fuk01.ps5.update.playstation.net"};
@@ -61,6 +61,15 @@ int main(int argc,char **argv) {
     u.live.detector=2;
     u.live.games[1]=(GameTotals){4972,846,97,32};
     int first=1;
+    if(argc>1 && (!strcmp(argv[1],"offer") || !strcmp(argv[1],"external") || !strcmp(argv[1],"auto"))) {
+        u.updates=(UpdateState){.enabled=true,.managed=strcmp(argv[1],"external")!=0,
+                               .available=true,.latest="0.10.1",.status="A verified release is available."};
+        if(!strcmp(argv[1],"auto")) {
+            u.dialog=UPDATE_PANEL;u.update_row=1;u.updates.automatic=true;u.updates.available=false;
+            strcpy(u.updates.latest,NB_VERSION);strcpy(u.updates.status,"No newer signed release.");
+        } else if(!offer_update(&u)) return 1;
+        first++;
+    }
     if(argc>1 && !strcmp(argv[1],"apps")) {sample_apps(&u);first++;}
     if(argc>1 && !strcmp(argv[1],"rules")) {
         u.tab=RULES;u.row=1;u.cfg.nr=2;

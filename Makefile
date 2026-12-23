@@ -144,7 +144,10 @@ screens: build/screen
 	build/screen rules > build/rules.ppm
 	build/screen close > build/close.ppm
 	build/screen waiting > build/waiting.ppm
-	build/screen 11 > build/updates.ppm
+	build/screen 11 2 > build/updates.ppm
+	build/screen offer > build/update-offer.ppm
+	build/screen auto > build/update-auto.ppm
+	build/screen external > build/update-loader.ppm
 	build/screen conflict > build/recovery.ppm
 	build/screen partial 6 > build/partial.ppm
 	build/screen denied > build/denied.ppm
