@@ -4,7 +4,7 @@ Please consider listing [netBlocker](https://github.com/prastegar/netblocker) un
 
 - [Release v0.9.0](https://github.com/prastegar/netblocker/releases/tag/v0.9.0)
 - [netBlocker.elf](https://github.com/prastegar/netblocker/releases/download/v0.9.0/netBlocker.elf) and [SHA-256](https://github.com/prastegar/netblocker/releases/download/v0.9.0/netBlocker.elf.sha256)
-- [PLDMGR catalog](https://github.com/prastegar/netblocker/releases/download/v0.9.0/payloads.json) and [icons](https://github.com/prastegar/netblocker/releases/download/v0.9.0/icons.json)
+- [PLDMGR catalog](https://prastegar.github.io/netblocker/payloads.json) and [icons](https://prastegar.github.io/netblocker/icons.json)
 - [Installation guide](https://github.com/prastegar/netblocker/blob/v0.9.0/README.md)
 
 The ELF installs Media title PPSA48753 under `/data/homebrew/PPSA48753` and stores settings in `/data/netBlocker`. It runs in the background on loopback UDP 53 and TCP 19780. It needs a compatible loader and ShadowMountPlus. Users configure DNS manually. The default filters include PSN, telemetry and update domains. Game detection is built in.

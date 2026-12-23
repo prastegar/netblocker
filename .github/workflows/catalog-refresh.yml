@@ -1,0 +1,11 @@
+name: Catalog refresh
+on:
+  release:
+    types: [published, released, edited, unpublished, deleted]
+permissions: {}
+jobs:
+  notify:
+    if: github.repository == 'prastegar/netblocker'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "Refresh public release metadata on the default branch."

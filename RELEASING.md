@@ -1,16 +1,31 @@
-# Release netBlocker on GitHub and PLDMGR
+# Publishing netBlocker
 
-This kit targets [prastegar/netblocker](https://github.com/prastegar/netblocker). The walkthrough uses tag `v0.9.0`, Media title `PPSA48753` and content version `01.009.000`. Use a public repository for public downloads. Check [existing releases](https://github.com/prastegar/netblocker/releases) first. If you have published this version already, choose a newer version before distributing a different build.
+The [GitHub release](https://github.com/prastegar/netblocker/releases) carries three files. GitHub Pages serves the PLDMGR feeds and icons at [prastegar.github.io/netblocker](https://prastegar.github.io/netblocker/). Signing stays on the build Mac.
 
-## 1. Prepare the source
+## Enable GitHub Pages once
 
-Extract the kit into the project root beside the Makefile. Review the changes, especially the replacement `prepare_store.py`. The user README stays unchanged.
+1. Merge the kit into the default branch of `prastegar/netblocker`. Include both files under **.github/workflows**. If your file manager hides the directory, use `unzip -o netBlocker-0.9.0-pages.zip` from the repository root with the archive path adjusted as needed.
+2. Open [Settings → Pages](https://github.com/prastegar/netblocker/settings/pages). Under **Build and deployment → Source**, select **GitHub Actions**. Use the existing workflows in this kit.
+3. This workflow deploys the entire repository Pages site. If you already host another site there, merge the catalog output into its deployment before enabling this one. The kit assumes the default project URL and a public repository.
 
-Edit [release notes](publishing/v0.9.0/release-notes.md) if needed. Commit and push the source and kit to GitHub. Confirm that GitHub Actions passed for that commit. The host checks exercise Linux builds. Build and sign the PS5 ELF on your Mac.
+No signing key, personal access token or separate hosting branch is needed in GitHub. The build job uses the read-only GitHub token. Only the deployment job has Pages and identity-token write permissions.
 
-## 2. Build locally
+## If you already created the 0.9.0 draft
 
-From the repository root on macOS with Homebrew, Git and Python 3 installed, run
+Keep your tested binary, tag and target commit. Do **not** rerun build or draft just to switch catalogs.
+
+1. With the original three signed files in `release/`, run `bash tools/release.sh prepare` to refresh both Markdown drafts. Save any custom edits first. If you only have the draft online, edit the PLDMGR paragraph directly using [the template](publishing/v0.9.0/release-notes.md). Preserve its existing checksum.
+2. Open the existing draft in [Releases](https://github.com/prastegar/netblocker/releases). Check the tag is `v0.9.0`. Remove only the two JSON attachments, `payloads.json` and `icons.json`. Check the three files below are present and paste the updated notes.
+3. Publish as a pre-release after testing. In [Actions → Publish PLDMGR catalog](https://github.com/prastegar/netblocker/actions/workflows/catalog-pages.yml), choose **Run workflow** on the default branch. This covers older draft commits that lack the release trigger. Only public assets can be read.
+4. Follow the [verification steps](#verify-the-deployment) using Preview. The stable URL appears after the first stable release.
+
+If 0.9.0 is already public, keep its existing attachments for old clients. Trigger the workflow manually. Share the new Pages links so users can switch before the next release. Older GitHub `latest/download/payloads.json` links stop working when Latest has only the three release assets.
+
+## Build the next release on macOS
+
+Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.9.0 uses `01.009.000`. Copy the two Markdown templates from [publishing/v0.9.0](publishing/v0.9.0) into the new tag directory and update the version, links, compatibility and features. The JSON previews are illustrative. Pages regenerates its catalog from public assets and its icon from the app artwork.
+
+Commit and push the tested source before building. Confirm the GitHub host checks pass. From the project root run
 
 ```sh
 make setup
@@ -18,71 +33,56 @@ bash tools/release.sh build
 bash tools/release.sh check
 ```
 
-The build runs `make release NB_REPOSITORY=prastegar/netblocker` and generates the PLDMGR catalog, icons, notes and listing request. It does not publish. If you already built that exact signed version, use `bash tools/release.sh prepare` instead of rebuilding and use the website option below. An ordinary offline build lacks the signed update record.
+The helper builds with `NB_REPOSITORY=prastegar/netblocker`. For an existing signed build, `bash tools/release.sh prepare` regenerates the notes and mirror request. Older local JSON files can remain on disk. They are never uploaded by the new helper.
 
-**Protect the signing key.** On the first channel build the packager creates `~/Library/Application Support/netBlocker/prastegar_netblocker.key`. Keep an encrypted backup. Never commit, upload or send it. On a replacement Mac, restore the original key with mode 0600 before building. Existing installations trust that key. If a previously used signing identity is missing, stop before generating another.
+**Keep the private signing key on your Mac.** The first signed build creates `~/Library/Application Support/netBlocker/prastegar_netblocker.key`. Keep an encrypted backup. Restore the original key with mode 0600 before releasing from another Mac. Existing installations trust that key.
 
-## 3. Test the final files
+Test the exact ELF on PS5, including pairing, DNS routing, profiles, diagnostics and closing the dashboard. Each rebuild changes the pairing token. Record the firmware and loader versions.
 
-- Run `bash tools/release.sh check` to check the ELF, receipt, version, SHA-256, catalog links and artwork for consistency. The signing step verifies the signature. The catalog check does not independently authenticate a publisher.
-- Test the exact final ELF on the console. Check install, pairing, DNS routing, app tiles, profile switching, diagnostics and closing the dashboard. Verify that only one service is running. Save firmware, loader and ShadowMountPlus versions with the results.
-- New builds regenerate the pairing token. If you rebuild, repeat the checks and use all five assets from that run.
-- Review `release/release-notes.md`. The generated text includes the checksum. A new build or prepare step regenerates the drafts. Edit the source template to keep changes.
+## Create and publish a new draft
 
-## 4. Create one GitHub draft
-
-**Website.** Open [New release](https://github.com/prastegar/netblocker/releases/new). Choose tag `v0.9.0` on the tested commit and title `netBlocker v0.9.0`. Paste `release/release-notes.md` into the description. Attach exactly these five files from `release/`. Select pre-release for initial testing and save the draft.
+Use either the [GitHub website](https://github.com/prastegar/netblocker/releases/new) or the CLI helper. For a website draft, select the tested commit, tag it `vX.Y.Z`, paste `release/release-notes.md` and attach only the following files from `release/`.
 
 | File | Purpose |
 | --- | --- |
-| `netBlocker.elf` | PS5 service, detector and paired Media dashboard |
-| `netBlocker.elf.sha256` | Checksum of the complete ELF |
+| `netBlocker.elf` | Service and paired Media dashboard |
+| `netBlocker.elf.sha256` | Checksum of the full ELF |
 | `netBlocker.update` | Signed update record |
-| `payloads.json` | PLDMGR entry with version-specific links, date and ELF checksum |
-| `icons.json` | PLDMGR icon catalog |
 
-**Optional GitHub CLI.** For a clean Git checkout built with the build command above, you can have the helper create the draft and attach the five assets. Install GitHub CLI with `brew install gh` and sign in with `gh auth login` if needed. This command uploads files to GitHub and leaves the release unpublished.
+For a new CLI draft, install GitHub CLI and sign in first. The helper requires a clean checkout built with this script. It checks the remote commit, tag availability and local ELF, then uploads only the three files and creates an unpublished pre-release draft.
 
 ```sh
 bash tools/release.sh draft
 ```
 
-The helper checks the Git commit, tag availability and local ELF. If a draft already exists, edit it on GitHub. Keep `release/.built-from`, drafts, keys and preview files off the asset list. The [GitHub release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) explains the final review and publish controls.
+Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.9.0` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
 
-## 5. Publish and verify
+## Verify the deployment
 
-Check the target commit, release notes, filenames and distribution rights. Choose **Publish release** when ready. A draft cannot serve public PLDMGR downloads. After publishing, compare all five public downloads with your local copies.
+1. Run `bash tools/release.sh verify` on your Mac to compare the three public assets with the local files.
+2. Look for **Catalog refresh**, followed by **Publish PLDMGR catalog** in GitHub Actions. Release events signal the deployment workflow on the default branch. The workflow re-reads both channels. A draft cannot trigger a public catalog entry.
+3. Visit [the source picker](https://prastegar.github.io/netblocker/) and copy one URL. In PLDMGR use **Settings → Manage Sources → Add Source**. Confirm that the icon, version and download work. Choose one channel to avoid duplicate entries.
+
+| Channel | Permanent URL | Selection |
+| --- | --- | --- |
+| Stable | [payloads.json](https://prastegar.github.io/netblocker/payloads.json) | GitHub Latest, excluding drafts and pre-releases. Absent until a stable release exists. |
+| Preview | [preview/payloads.json](https://prastegar.github.io/netblocker/preview/payloads.json) | Highest numeric version among Latest and public pre-releases. Follows stable when no newer preview exists. |
+
+Both feeds use [icons.json](https://prastegar.github.io/netblocker/icons.json). Each item links to the exact versioned ELF and carries its SHA-256. PLDMGR manages its own installed copies. The in-app updater still uses GitHub Latest and only replaces the managed file at `/data/netBlocker/netBlocker.elf`.
+
+The generator checks the downloaded ELF, its checksum, embedded receipt, repository and version for consistency. Signing verifies the signature on the Mac. The catalog does not independently authenticate the publisher. A missing or mismatched asset stops deployment and leaves the previous Pages site intact. If no eligible release remains, disable the site manually if you need to withdraw it.
+
+If no run starts, or assets were still becoming available, run **Publish PLDMGR catalog** manually on the default branch. If the repository uses an older stable release without the three required files, make a complete supported release Latest before deploying. For an existing site, check deployment restrictions for the default branch. See [GitHub Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) and [PLDMGR custom repositories](https://github.com/itsPLK/ps5-payload-manager/blob/main/CUSTOM_REPOSITORIES.md).
+
+## Request a default mirror listing
+
+Once the stable feed works, fill in the confirmed compatibility results and redistribution permission in `release/listing-request.md`. Submit the request to [PS5 Payloads Mirror issues](https://github.com/itsPLK/ps5-payloads-mirror/issues/new/choose). The maintainers decide on inclusion.
+
+## Offline checks
+
+Run both tests from the project root after setup. They use synthetic signed files, temporary directories and simulated GitHub commands.
 
 ```sh
-bash tools/release.sh verify
+.venv/bin/python3 tests/release_store.py
+.venv/bin/python3 tests/pages.py
 ```
-
-For a stable release, remove the pre-release designation, review the preview wording and mark it **Latest**. The app checks the latest release for signed upgrades. A test installation already running 0.9.0 needs a higher signed version for a subsequent in-app upgrade. Keep earlier release downloads available.
-
-## 6. Add the PLDMGR source
-
-Use **Settings → Manage Sources → Add Source** in a compatible PLDMGR version. Paste the catalog URL, then refresh and verify that the icon, version and download work. See the [custom repositories guide](https://github.com/itsPLK/ps5-payload-manager/blob/main/CUSTOM_REPOSITORIES.md).
-
-For this public version, including a published pre-release, use
-
-```text
-https://github.com/prastegar/netblocker/releases/download/v0.9.0/payloads.json
-```
-
-For users who want future stable releases, use this URL once a stable release with the five assets is Latest
-
-```text
-https://github.com/prastegar/netblocker/releases/latest/download/payloads.json
-```
-
-Choose one source to avoid duplicate entries. PLDMGR manages its own installation path. Use PLDMGR for those updates. netBlocker’s in-app replacement works with the managed path `/data/netBlocker/netBlocker.elf`. Avoid running both copies.
-
-## 7. Request inclusion in the default mirror
-
-After verifying the public downloads, complete the two fields in `release/listing-request.md` with actual test results and the redistribution permission you can grant. Submit it to [PS5 Payloads Mirror issues](https://github.com/itsPLK/ps5-payloads-mirror/issues/new/choose). The maintainers decide whether to list the app. A custom source is independently usable.
-
-## Maintaining the kit
-
-For later releases, change `VERSION` and `native/sce_sys/param.json` together. Copy the two Markdown templates into a folder under `publishing/` named after the new tag, then update the notes, title version and links. The JSON files there illustrate the catalog and artwork. The helper regenerates the real files from the signed ELF and app icon. Only upload files from `release/`.
-
-For an optional offline helper test after setup, run `.venv/bin/python3 tests/release_store.py`. It uses a temporary repository, a synthetic signed fixture and simulated GitHub commands. No credentials or PS5 SDK are required for that test.
