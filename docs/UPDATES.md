@@ -27,14 +27,15 @@ The first channel build creates a private Ed25519 key in `~/Library/Application 
 
 Before subsequent releases, increase the three numeric components in `VERSION` as appropriate and match the native content version in `native/sce_sys/param.json`. For example, 0.9.0 maps to 01.009.000. The first field uses the major number plus one. Test the final file on hardware.
 
-Publish these two assets together on the same public GitHub release and mark it as latest. The build never publishes anything.
+Publish these three assets on the same public GitHub release. Mark stable builds Latest. See [the publishing guide](../RELEASING.md) for the draft helper, pre-releases and automatic PLDMGR catalogs on GitHub Pages.
 
 | Release asset | Use |
 | --- | --- |
 | `netBlocker.elf` | The only file users copy to the PS5. |
 | `netBlocker.update` | The 128-byte signed record the app reads to check and verify upgrades. |
+| `netBlocker.elf.sha256` | Checks manual transfers and lets the catalog workflow verify the published ELF. |
 
-The optional `netBlocker.elf.sha256` file helps check a manual transfer. Use a trusted source for the initial download. Anyone with the released binaries can recover the local dashboard pairing token. It checks matching builds and does not provide a security boundary against other software on the console.
+Use a trusted source for the initial download. Anyone with the released binaries can recover the local dashboard pairing token. It checks matching builds and does not provide a security boundary against other software on the console.
 
 ## Verification and activation
 

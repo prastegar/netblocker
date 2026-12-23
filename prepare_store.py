@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
-"""Prepare a netBlocker release for PLDMGR locally. Never uploads or signs.
-
-Run in the project directory after make setup and a signed build.
-    make release NB_REPOSITORY=prastegar/netblocker
-    .venv/bin/python3 prepare_store.py prastegar/netblocker
-
-Create a public GitHub release tagged v<VERSION> and attach the five assets
-printed below. For a stable channel, mark it as Latest. The source URL uses
-Latest. For prerelease testing use the version-specific URL instead.
-"""
+"""Check the signed build and prepare release text. No uploads or signing."""
 import argparse
 import base64
-from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -20,12 +10,11 @@ import re
 import struct
 import tempfile
 
-from PIL import Image
 
 OUT = Path("release")
 ELF = "netBlocker.elf"
 NAME = "netblocker"
-ASSETS = [ELF, ELF + ".sha256", "netBlocker.update", "payloads.json", "icons.json"]
+ASSETS = [ELF, ELF + ".sha256", "netBlocker.update"]
 
 
 def require(condition, message):
@@ -33,20 +22,20 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_build(repo, version):
+def check_assets(repo, version, directory):
     """Check consistency of the packager's outputs. Signing stays in package.py."""
-    for filename in ASSETS[:3]:
-        file = OUT / filename
+    for filename in ASSETS:
+        file = directory / filename
         require(file.is_file() and not file.is_symlink(), f"Missing or unsafe build file {file}")
-    path = OUT / ELF
+    path = directory / ELF
     require(128 <= path.stat().st_size <= 64 * 1024 * 1024, "Unexpected ELF size")
     raw = path.read_bytes()
     require(raw.startswith(b"\x7fELF\x02\x01") and raw[18:20] == b"\x3e\x00",
             "Expected the final x86-64 ELF")
     digest = sha256(raw).hexdigest()
-    require((OUT / (ELF + ".sha256")).read_text().split() == [digest, ELF],
+    require((directory / (ELF + ".sha256")).read_text().split() == [digest, ELF],
             "Checksum mismatch. Rebuild before publishing.")
-    record = (OUT / "netBlocker.update").read_bytes()
+    record = (directory / "netBlocker.update").read_bytes()
     require(len(record) == 128, "Expected the 128-byte release record")
     magic, major, minor, patch, size, offset, expected = struct.unpack("<12s5I32s", record[:64])
     require(magic == b"netBlocker3\0" and f"{major}.{minor}.{patch}" == version,
@@ -59,6 +48,12 @@ def check_build(repo, version):
     require(h.digest() == expected, "The ELF does not match the recorded digest")
     require(re.search(rb"(?<![A-Za-z0-9-])" + re.escape(repo.encode("ascii")) + rb"\x00", raw),
             "Repository does not match NB_REPOSITORY")
+    return digest
+
+
+def check_build(repo, version):
+    digest = check_assets(repo, version, OUT)
+    major, minor, patch = (int(x) for x in version.split("."))
     meta = json.loads(Path("native/sce_sys/param.json").read_text())
     require(meta["titleId"] == "PPSA48753" and
             meta["contentVersion"] == f"{major+1:02d}.{minor:03d}.{patch:03d}",
@@ -67,6 +62,7 @@ def check_build(repo, version):
 
 
 def catalog_icon():
+    from PIL import Image
     # PLDMGR limits the entire URI, including the PNG prefix, to 12,288 characters.
     with Image.open("native/sce_sys/icon0.png") as original:
         require(original.width == original.height, "Expected square app artwork")
@@ -83,6 +79,7 @@ def catalog_icon():
 
 
 PROJECT = "prastegar/netblocker"
+PAGES = "https://prastegar.github.io/netblocker/"
 DESCRIPTION = ("PS5 DNS filter with a Media dashboard, game profiles, redirects and diagnostics. "
                "New installs block PSN, telemetry and system update domains by default.")
 
@@ -96,9 +93,8 @@ def catalog(repo, tag, digest, day):
         "description": DESCRIPTION, "source": project + "/releases",
         "author": repo.split("/")[0], "icon_key": NAME,
     }
-    if digest:
-        item["checksum"] = digest
-    return {"name": "netBlocker", "payloads": [item], "icons_url": pinned + "/icons.json"}
+    item["checksum"] = digest
+    return {"name": "netBlocker", "payloads": [item], "icons_url": PAGES + "icons.json"}
 
 
 def documents(repo, tag, digest):
@@ -117,16 +113,9 @@ def documents(repo, tag, digest):
     return result
 
 
-def verify_catalog(repo, tag, digest):
-    for name in ASSETS[3:] + ["release-notes.md"]:
-        path = OUT / name
-        require(path.is_file() and not path.is_symlink(), f"Missing or unsafe file {path}")
-    obj = json.loads((OUT / "payloads.json").read_text())
-    day = obj["payloads"][0]["last_update"]
-    require(datetime.strptime(day, "%Y-%m-%d").date().isoformat() == day, "Invalid release date")
-    require(obj == catalog(repo, tag, digest, day), "Catalog does not match the final ELF or release")
-    icons = json.loads((OUT / "icons.json").read_text())
-    require(icons == {"icons": {NAME: catalog_icon()}}, "Icon catalog mismatch")
+def verify_notes(tag, digest):
+    require((OUT / "release-notes.md").is_file() and not (OUT / "release-notes.md").is_symlink(),
+            "Missing or unsafe release notes")
     notes = (OUT / "release-notes.md").read_text(encoding="utf-8")
     require(digest in notes and tag in notes, "Release notes need the current version and SHA-256")
 
@@ -138,26 +127,21 @@ def prepare(repo, check=False):
     require(OUT.is_dir() and not OUT.is_symlink(), "Missing or unsafe release directory")
     digest = check_build(repo, version)
     tag = "v" + version
-    project = "https://github.com/" + repo
     if not check:
-        day = datetime.now(timezone.utc).date().isoformat()
         files = documents(repo, tag, digest)
-        files["icons.json"] = json.dumps({"icons": {NAME: catalog_icon()}}, indent=2) + "\n"
-        files["payloads.json"] = json.dumps(catalog(repo, tag, digest, day), indent=2) + "\n"
         with tempfile.TemporaryDirectory(dir=OUT) as tmp:
             for name, body in files.items():
                 (Path(tmp) / name).write_text(body, encoding="utf-8")
             for name in files:
                 (Path(tmp) / name).replace(OUT / name)
-    verify_catalog(repo, tag, digest)
+    verify_notes(tag, digest)
     print("Release consistency checks passed for", repo, tag)
     print("SHA-256", digest)
     for name in ASSETS:
         print("  ", OUT / name)
     print("Use release/release-notes.md for GitHub and release/listing-request.md for the mirror.")
-    print("PLDMGR version source", f"{project}/releases/download/{tag}/payloads.json")
-    print("PLDMGR stable source after marking Latest", project + "/releases/latest/download/payloads.json")
-    print("No files uploaded by prepare_store.py.")
+    print("PLDMGR stable feed after Pages deployment:", PAGES + "payloads.json")
+    print("PLDMGR preview feed:", PAGES + "preview/payloads.json")
 
 
 if __name__ == "__main__":

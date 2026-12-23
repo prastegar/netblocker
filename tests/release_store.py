@@ -1,8 +1,5 @@
 """Offline release checks. No real GitHub calls, PS5 binaries or signing keys."""
-import base64
 import hashlib
-import io
-import json
 import os
 from pathlib import Path
 import shutil
@@ -10,7 +7,6 @@ import subprocess as sp
 import sys
 import tempfile
 
-from PIL import Image
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 sys.path.insert(0, "tools/title")
@@ -18,7 +14,7 @@ import package
 
 repo = "prastegar/netblocker"
 tag = "v" + package.VERSION
-assets = ["netBlocker.elf", "netBlocker.elf.sha256", "netBlocker.update", "payloads.json", "icons.json"]
+assets = ["netBlocker.elf", "netBlocker.elf.sha256", "netBlocker.update"]
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp) / "test checkout"
@@ -86,15 +82,8 @@ esac
     run(*command, "build")
     run(*command, "check")
     run(*command, "verify")
-    catalog = json.loads((out/assets[3]).read_text())
-    item = catalog["payloads"][0]
-    base = f"https://github.com/{repo}/releases/download/{tag}/"
-    assert item["checksum"] == digest and item["url"] == base+assets[0]
-    assert item["version"] == tag and catalog["icons_url"] == base+assets[4]
-    icon = json.loads((out/assets[4]).read_text())["icons"][item["icon_key"]]
-    image = Image.open(io.BytesIO(base64.b64decode(icon.split(",")[1],validate=True)))
-    assert image.format == "PNG" and len(icon)<=12288
-    image.verify()
+    assert digest in (out/"release-notes.md").read_text()
+    assert not list(out.glob("*.json"))
     env["TEST_TAG"] = "refs/tags/"+tag
     run(*command, "draft", fail=True)
     assert not (out/"arguments").exists()
@@ -105,7 +94,8 @@ esac
     assert args[args.index("--target")+1] == run("git","rev-parse","HEAD")
     assert args[args.index("--repo")+1] == repo
     assert "--draft" in args and "--prerelease" in args and "--latest=false" in args
-    assert args[-5:] == ["release/"+a for a in assets]
+    assert args[-3:] == ["release/"+a for a in assets]
+    assert not any(a.endswith(".json") for a in args)
     for name in assets:
         path = out/name
         original = path.read_bytes()
@@ -115,4 +105,4 @@ esac
     run(*command,"prepare")
     run("git","remote","set-url","origin","https://github.com/other/project.git")
     run(*command,"draft",fail=True)
-    print("PASS signed fixture, icon, catalog, five uploads, draft only, tag conflict, wrong repo and altered assets")
+    print("PASS signed fixture, three uploads, draft only, tag conflict, wrong repo and altered assets")

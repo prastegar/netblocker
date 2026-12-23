@@ -20,11 +20,10 @@ Filter DNS requests, manage game profiles and review blocked domains from the PS
 
 ## PLDMGR
 
-In **Settings → Manage Sources → Add Source**, paste this version-specific URL.
+After the catalog deploys, choose **Settings → Manage Sources → Add Source**. Add one [netBlocker source](https://prastegar.github.io/netblocker/).
 
-```text
-https://github.com/prastegar/netblocker/releases/download/v0.9.0/payloads.json
-```
+- Preview builds, including the first 0.9.0 pre-release — `https://prastegar.github.io/netblocker/preview/payloads.json`
+- Stable builds, available after the first stable release — `https://prastegar.github.io/netblocker/payloads.json`
 
 ## Compatibility
 

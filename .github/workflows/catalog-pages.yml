@@ -1,0 +1,55 @@
+name: Publish PLDMGR catalog
+on:
+  workflow_run:
+    workflows: ["Catalog refresh"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: netblocker-catalog-pages
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: >-
+      github.repository == 'prastegar/netblocker' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install image and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil python3-cryptography
+      - name: Check catalog generation offline
+        run: |
+          /usr/bin/python3 tests/release_store.py
+          /usr/bin/python3 tests/pages.py
+      - name: Build from public release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 publish_pages.py "$RUNNER_TEMP/netblocker-pages"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/netblocker-pages
+
+  deploy:
+    needs: generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

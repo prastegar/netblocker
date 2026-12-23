@@ -58,7 +58,7 @@ case "${1:-}" in
         "$python" prepare_store.py "$repo" --check
         tmp=$(mktemp -d)
         trap 'rm -rf "$tmp"' EXIT
-        for asset in netBlocker.elf netBlocker.elf.sha256 netBlocker.update payloads.json icons.json; do
+        for asset in netBlocker.elf netBlocker.elf.sha256 netBlocker.update; do
             curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
                 --max-time 180 --max-filesize 67108864 --output "$tmp/$asset" \
                 "https://github.com/$repo/releases/download/$tag/$asset"
@@ -89,8 +89,7 @@ case "${1:-}" in
         fi
         gh release create "$tag" --repo "$repo" --target "$commit" --draft --prerelease --latest=false \
             --title "netBlocker $tag" --notes-file release/release-notes.md \
-            release/netBlocker.elf release/netBlocker.elf.sha256 release/netBlocker.update \
-            release/payloads.json release/icons.json
+            release/netBlocker.elf release/netBlocker.elf.sha256 release/netBlocker.update
         ;;
     *) echo "Usage: bash tools/release.sh {build|prepare|check|draft|verify}" >&2; exit 2 ;;
 esac
