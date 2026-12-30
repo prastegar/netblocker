@@ -5,6 +5,7 @@
 /* Presentation snapshot; no execution commands or import paths. */
 typedef struct {
     Config cfg;
+    ToolPanel tools;
     AppPage apps;
     RoutePanel routing;
     DiagPage diag;

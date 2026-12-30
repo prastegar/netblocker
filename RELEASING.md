@@ -1,6 +1,6 @@
 # Publishing netBlocker
 
-The [GitHub release](https://github.com/prastegar/netblocker/releases) carries three files. GitHub Pages serves the PLDMGR feeds and icons at [prastegar.github.io/netblocker](https://prastegar.github.io/netblocker/). Signing stays on the build Mac.
+The [GitHub release](https://github.com/prastegar/netblocker/releases) carries four files from v0.10.1 onward. GitHub Pages serves the PLDMGR feeds and icons at [prastegar.github.io/netblocker](https://prastegar.github.io/netblocker/). Signing stays on the build Mac.
 
 ## Enable GitHub Pages once
 
@@ -10,20 +10,13 @@ The [GitHub release](https://github.com/prastegar/netblocker/releases) carries t
 
 No signing key, personal access token or separate hosting branch is needed in GitHub. The build job uses the read-only GitHub token. Only the deployment job has Pages and identity-token write permissions.
 
-## If you already created the 0.9.0 draft
+## v0.10.1 preview
 
-Keep your tested binary, tag and target commit. Do **not** rerun build or draft just to switch catalogs.
-
-1. From the 0.9.0 checkout with the original three signed files in `release/`, run `bash tools/release.sh prepare` to refresh both Markdown drafts. Save any custom edits first. If you only have the draft online, edit the PLDMGR paragraph directly using [the template](publishing/v0.9.0/release-notes.md). Preserve its existing checksum.
-2. Open the existing draft in [Releases](https://github.com/prastegar/netblocker/releases). Check the tag is `v0.9.0`. Remove only the two JSON attachments, `payloads.json` and `icons.json`. Check the three files below are present and paste the updated notes.
-3. Publish as a pre-release after testing. In [Actions → Publish PLDMGR catalog](https://github.com/prastegar/netblocker/actions/workflows/catalog-pages.yml), choose **Run workflow** on the default branch. This covers older draft commits that lack the release trigger. Only public assets can be read.
-4. Follow the [verification steps](#verify-the-deployment) using Preview. The stable URL appears after the first stable release.
-
-If 0.9.0 is already public, keep its existing attachments for old clients. Trigger the workflow manually. Share the new Pages links so users can switch before the next release. Older GitHub `latest/download/payloads.json` links stop working when Latest has only the three release assets.
+Keep v0.10.0 and its assets intact. Use the checked-in release helper for this version. The standalone v0.10.0 helper lacks the paired ZIP checks. For an existing working tree, merge the changed files into the root and review the diff before committing. Do not replace whole directories with partial ones.
 
 ## Build the next release on macOS
 
-Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.10.0 uses `01.010.000`. Copy the two Markdown templates from [publishing/v0.10.0](publishing/v0.10.0) into the new tag directory and update the version, links, compatibility and features. The JSON previews are illustrative. Pages regenerates its catalog from public assets and its icon from the app artwork.
+Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.10.1 uses `01.010.001`. Copy the two Markdown templates from [publishing/v0.10.1](publishing/v0.10.1) into the new tag directory and update the version, links, compatibility and features. Pages regenerates its catalog from public assets and its icon from the app artwork.
 
 Commit and push the tested source before building. Confirm the GitHub host checks pass. From the project root run
 
@@ -33,11 +26,11 @@ bash tools/release.sh build
 bash tools/release.sh check
 ```
 
-The helper builds with `NB_REPOSITORY=prastegar/netblocker`. For an existing signed build, `bash tools/release.sh prepare` regenerates the notes and mirror request. Older local JSON files can remain on disk. They are never uploaded by the new helper.
+The helper builds with `NB_REPOSITORY=prastegar/netblocker`. For an existing signed build, `bash tools/release.sh prepare` regenerates the notes, follow-up message and catalog record. This overwrites local edits to those documents. Check the ELF checksum and the ZIP checksum embedded in the ELF. The helper keeps the catalog JSON local.
 
 **Keep the private signing key on your Mac.** The first signed build creates `~/Library/Application Support/netBlocker/prastegar_netblocker.key`. Keep an encrypted backup. Restore the original key with mode 0600 before releasing from another Mac. Existing installations trust that key.
 
-Test the exact ELF on PS5, including pairing, DNS routing, profiles, diagnostics and closing the dashboard. Each rebuild changes the pairing token. Record the firmware and loader versions.
+Follow the [hardware checklist](docs/verification.md#ps5-checks-still-required) with the exact ELF and ZIP on PS5. Check both the ELF-only upgrade and a separate store-style install. Record which install method you tested. Each rebuild changes the pairing token. Record the firmware and loader versions.
 
 ## Create and publish a new draft
 
@@ -48,18 +41,19 @@ Use either the [GitHub website](https://github.com/prastegar/netblocker/releases
 | `netBlocker.elf` | Service and paired Media dashboard |
 | `netBlocker.elf.sha256` | Checksum of the full ELF |
 | `netBlocker.update` | Signed update record |
+| `PPSA48753.zip` | Paired Media dashboard for ProsperoStore |
 
-For a new CLI draft, install GitHub CLI and sign in first. The helper requires a clean checkout built with this script. It checks the remote commit, tag availability and local ELF, then uploads only the three files and creates an unpublished pre-release draft.
+For a new CLI draft, install GitHub CLI and sign in first. The helper requires a clean checkout built with this script. It checks the remote commit, tag availability and local assets, then uploads the four files and creates an unpublished pre-release draft.
 
 ```sh
 bash tools/release.sh draft
 ```
 
-Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.10.0` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
+Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.10.1` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
 
 ## Verify the deployment
 
-1. Run `bash tools/release.sh verify` on your Mac to compare the three public assets with the local files.
+1. Run `bash tools/release.sh verify` on your Mac to compare the four public assets with the local files.
 2. Look for **Catalog refresh**, followed by **Publish PLDMGR catalog** in GitHub Actions. Release events signal the deployment workflow on the default branch. The workflow re-reads both channels. A draft cannot trigger a public catalog entry.
 3. Visit [the source picker](https://prastegar.github.io/netblocker/) and copy one URL. In PLDMGR use **Settings → Manage Sources → Add Source**. Confirm that the icon, version and download work. Choose one channel to avoid duplicate entries.
 
@@ -74,7 +68,13 @@ The generator checks the downloaded ELF, its checksum, embedded receipt, reposit
 
 If no run starts, or assets were still becoming available, run **Publish PLDMGR catalog** manually on the default branch. If the repository uses an older stable release without the three required files, make a complete supported release Latest before deploying. For an existing site, check deployment restrictions for the default branch. See [GitHub Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) and [PLDMGR custom repositories](https://github.com/itsPLK/ps5-payload-manager/blob/main/CUSTOM_REPOSITORIES.md).
 
-## Request a default mirror listing
+## Submit the ProsperoStore listing
+
+1. After publishing and verifying all four files, review `release/PPSA48753.json` against the [catalog metadata rules](https://github.com/darkxex/ps5-homebrew-catalog/blob/main/docs/metadata.md). Check the pinned version, icon and ZIP URL. The ZIP hash differs from the ELF hash. Keep `internalOnly` because the installer checks `/data/homebrew/PPSA48753`.
+2. Review [the project license](LICENSE) and the bundled notices before distribution. The record uses a custom LicenseRef. Check GitHub’s license detection and confirm the identifier with maintainers if it differs or is unrecognized. Flag any review failure for the maintainers. Preserve the actual license terms.
+3. In a fork of [the catalog](https://github.com/darkxex/ps5-homebrew-catalog), check for an existing entry and copy the generated file to `apps/PPSA48753.json`. Submit the record from the repository owner account. Use [the PR draft](publishing/v0.10.1/prospero-pr.md) and add your actual test results. Mention the separate ELF requirement. The local helper never submits a PR.
+
+## Follow up on existing requests
 
 The packager includes the [project license](LICENSE) in the installed `assets/BUILD.txt` alongside separate third-party notices. Before release, verify that the tag contains the license, the release notes link to that exact revision and the bundled dependencies permit the planned distribution. Keep the three existing release assets.
 

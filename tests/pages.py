@@ -87,6 +87,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check(out,"preview/payloads.json","v0.10.0")
     assert {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}=={
         "index.html","payloads.json","icons.json","preview/payloads.json"}
+    rows[:]=[newer,stable,row("v0.10.1",True),row("v0.10.2",True,True)]
+    out=root/"patch"
+    pages.generate(out,get,fetch)
+    check(out,"payloads.json","v0.9.0")
+    check(out,"preview/payloads.json","v0.10.1")
     rows[:]=[stable,row("v0.8.0",True)]
     calls.clear()
     out=root/"stable"

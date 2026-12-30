@@ -25,6 +25,8 @@ static bool write_List(nb_ipc_writer *w, const List *v) {
     return true;
 }
 static bool write_Event(nb_ipc_writer *w, const Event *v) {
+    if(!nb_ipc_put_u32(w,v->temporary)) return false;
+    if(!text(w,v->game,sizeof v->game) || !nb_ipc_put_u32(w,v->hits)) return false;
     if(!text(w,v->domain,sizeof v->domain)) return false;
     if(!nb_ipc_put_u32(w,(uint32_t)v->when)) return false;
     if(!nb_ipc_put_u32(w,(uint32_t)v->type)) return false;
@@ -180,6 +182,17 @@ static bool write_diag(nb_ipc_writer *w, const DiagPage *p) {
 }
 static bool write_UI(nb_ipc_writer *w, const UI *v) {
     if(!write_Config(w,&v->cfg)) return false;
+    if(!nb_ipc_put_u32(w,v->cfg.refresh)) return false;
+    if(!nb_ipc_put_u32(w,v->cfg.quiet)) return false;
+    if(!nb_ipc_put_u32(w,v->tools.cursor)) return false;
+    if(!nb_ipc_put_u32(w,v->tools.duration)) return false;
+    if(!nb_ipc_put_u32(w,v->tools.remaining)) return false;
+    if(!nb_ipc_put_u32(w,v->tools.timers)) return false;
+    if(!nb_ipc_put_u32(w,v->tools.suggestions)) return false;
+    if(!text(w,v->tools.search,sizeof v->tools.search)) return false;
+    if(!text(w,v->tools.health,sizeof v->tools.health)) return false;
+    if(!text(w,v->tools.filtering,sizeof v->tools.filtering)) return false;
+    if(!text(w,v->tools.schedule,sizeof v->tools.schedule)) return false;
     if(!write_UpdateState(w,&v->updates)) return false;
     // A dismissed editor may still contain private text or file names.
     static const Profile blank_profile={0};

@@ -36,7 +36,7 @@ static void sample_apps(UI *u) {
 int main(int argc,char **argv) {
     static UI u;
     defaults(&u.cfg);
-    if(argc>1 && atoi(argv[1])==OPTIONS) u.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.latest="0.10.1",
+    if(argc>1 && atoi(argv[1])==OPTIONS) u.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.latest="0.10.2",
                             .status="A verified release is available."};
     u.live.revision=1;u.live.count=4;
     const char *d[]={"ps5.np.playstation.net","us.np.stun.playstation.net","telemetry-console.api.playstation.com","fuk01.ps5.update.playstation.net"};
@@ -61,9 +61,26 @@ int main(int argc,char **argv) {
     u.live.detector=2;
     u.live.games[1]=(GameTotals){4972,846,97,32};
     int first=1;
+    if(argc>1 && !strcmp(argv[1],"health")) {
+        step(&u,SQUARE);
+        strcpy(u.tools.health,"Resolver 1.1.1.1    /    Answer in 24 ms");
+        strcpy(u.tools.filtering,"Blocked update.playstation.net locally in 1 ms");
+        u.cfg.refresh=2;u.tools.timers=1;first++;
+    }
+    if(argc>1 && !strcmp(argv[1],"suggestions")) {
+        Status sample=u.live;sample.used=sample.count=15;
+        for(unsigned i=0;i<sample.used;i++) {
+            Event *e=sample.events+i;
+            strcpy(e->game,"DEMO00001");
+            strcpy(e->domain,i<8?"matchmaking.example.org":i<12?"friends.example.org":"metrics.example.org");
+            e->reason=i<12?IMPORTED:PERSONAL;e->type=1;e->when=1778000000-i;
+        }
+        u.tab=LOG;u.tools.suggestions=1;
+        refresh_activity(&u,&sample);first++;
+    }
     if(argc>1 && (!strcmp(argv[1],"offer") || !strcmp(argv[1],"external") || !strcmp(argv[1],"auto"))) {
         u.updates=(UpdateState){.enabled=true,.managed=strcmp(argv[1],"external")!=0,
-                               .available=true,.latest="0.10.1",.status="A verified release is available."};
+                               .available=true,.latest="0.10.2",.status="A verified release is available."};
         if(!strcmp(argv[1],"auto")) {
             u.dialog=UPDATE_PANEL;u.update_row=1;u.updates.automatic=true;u.updates.available=false;
             strcpy(u.updates.latest,NB_VERSION);strcpy(u.updates.status,"No newer signed release.");

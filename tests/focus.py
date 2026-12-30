@@ -38,11 +38,15 @@ with tempfile.TemporaryDirectory(dir=build) as work:
     daemon=probe.start(build,work)
     try:
         status(1,1,2);expect(True)
+        notices=Path(work)/'profile-notices.txt'
+        assert notices.read_text().splitlines()==['Profile active: Video profile (DEMO00001)']
         request=struct.pack('!HHHHHH',1234,256,1,0,0,0)+b'\x04demo\x07example\x03org\0\0\1\0\1'
         client.sendto(request,('127.0.0.1',1053))
         assert client.recv(1024).endswith(socket.inet_aton('10.0.0.15'))
         sample(3,2,'DEMO00002')
-        status(1,2,2);expect(False,'demo.example.org');expect(False);expect(True,'x.update.playstation.net')
+        status(1,2,2)
+        assert notices.read_text().splitlines()[-1]=='Profile active: Game profile (DEMO00002)'
+        expect(False,'demo.example.org');expect(False);expect(True,'x.update.playstation.net')
         probe.wait(daemon,first=2,denied=1,routed=1,second=3)
         sample(3,0,'DEMO00001')
         status(1,0,2);expect(False)
@@ -65,15 +69,29 @@ with tempfile.TemporaryDirectory(dir=build) as work:
             expect(False)
             time.sleep(.08)
         status(1,0,1);expect(False)
+        old=notices.read_text()
         manifest(2,f'session 1 {int(time.time())+3}\n')
         status(2,1,1,1);expect(True)
         status(2,0,1);expect(False)
+        assert notices.read_text()==old
+        print("PASS automatic title activation notifications and silent manual overrides")
         manifest(3,'profile 1 - 999 Broken reference\n')
         status(2,0,1,errors=1);expect(True,'x.update.playstation.net')
         before=probe.wait(daemon,revision=2,errors=1)
         assert before.first>2 and before.seconds>=1
         data.joinpath('policy.txt').write_text('netBlocker/2 3\nprofile 0 DEMO00002 - Game profile\nprofile 0 DEMO00001 - Video profile\n')
         probe.wait(daemon,revision=3,first=before.second,second=before.first,routed=0)
+        daemon.terminate();daemon.wait(timeout=3)
+        assert 'example.org' not in (data/'games.txt').read_text()
+        daemon=probe.start(build,work)
+        probe.wait(daemon,revision=3,first=before.second,second=before.first,routed=0)
+        print("PASS counters survive daemon restart and remain keyed by title")
+        old=notices.read_text()
+        manifest(5,'#netblocker-settings 0 1\n')
+        status(5,0,1)
+        sample(3,2,'DEMO00001')
+        status(5,1,2)
+        assert notices.read_text()==old
         data.joinpath('policy.txt').write_text('netBlocker/2 4\n')
         status(4,0,0);expect(False)
         probe.wait(daemon,first=0,second=0,seconds=0)

@@ -22,7 +22,8 @@
 #define MAX_LISTS 24
 #define MAX_DOMAINS 300000
 #define MAX_BYTES (12u*1024u*1024u)
-#define RECENT 12
+#define RECENT 96
+#define TIMERS 16
 #define MAX_PROFILES 32
 #define LABEL 41
 #define TITLE 16
@@ -59,10 +60,11 @@ typedef struct {
     Rule rules[MAX_PERSONAL];
     List lists[MAX_LISTS];
     unsigned np, manual, expires;
+    unsigned refresh, quiet; // Off, 6h, daily, weekly. Quiet disables profile notices.
     Profile profiles[MAX_PROFILES];
 } Config;
 typedef struct { Config cfg; char **domains; size_t n, offset[MAX_LISTS], global_count; } Policy;
-typedef struct { char domain[NAME]; uint32_t when; uint16_t type, reason; } Event;
+typedef struct { char domain[NAME]; uint32_t when; uint16_t type, reason; char game[TITLE]; uint32_t hits, temporary; } Event;
 typedef struct {
     uint32_t seconds, queries, denied, routed;
 } GameTotals;
@@ -92,6 +94,11 @@ void defaults(Config *);
 bool normalize(char *);
 bool read_config(Config *,const char *);
 bool save_config(Config *);
+bool write_manifest(FILE *,const Config *,unsigned);
+bool read_manifest(Config *,FILE *);
+bool timed_set(const char *,unsigned,int64_t);
+unsigned timed_left(const char *,int64_t);
+void timed_clear(void);
 Policy *compile_policy(const Config *);
 void release_policy(Policy *);
 int decide(const Policy *,const char *);

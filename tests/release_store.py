@@ -1,5 +1,6 @@
 """Offline release checks. No real GitHub calls, PS5 binaries or signing keys."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -11,16 +12,17 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 sys.path.insert(0, "tools/title")
 import package
+import store_zip
 
 repo = "prastegar/netblocker"
 tag = "v" + package.VERSION
-assets = ["netBlocker.elf", "netBlocker.elf.sha256", "netBlocker.update"]
+assets = ["netBlocker.elf", "netBlocker.elf.sha256", "netBlocker.update", store_zip.ARCHIVE]
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp) / "test checkout"
     root.mkdir()
     for name in (".gitignore", "VERSION", "native/sce_sys/param.json", "native/sce_sys/icon0.png",
-                 "tools/release.sh", "prepare_store.py"):
+                 "tools/release.sh", "tools/title/store_zip.py", "prepare_store.py"):
         (root/name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(name, root/name)
     shutil.copytree("publishing", root/"publishing")
@@ -72,7 +74,13 @@ esac
     command = ("bash", "tools/release.sh")
     run(*command, "prepare", fail=True)
     key = Ed25519PrivateKey.generate()
+    files = {"eboot.bin": b"boot", "sce_module/libc.prx": b"runtime", "assets/BUILD.txt": b"test"}
+    for name in ("sce_sys/param.json", "sce_sys/icon0.png"):
+        files[name] = (root/"native"/name).read_bytes()
+    archive = out/store_zip.ARCHIVE
+    zip_hash = store_zip.write_archive(archive, files)
     raw = b"\x7fELF\x02\x01".ljust(18,b"\0")+b"\x3e\0"+repo.encode()+b"\0"+package.SLOT+b"data"
+    raw += (store_zip.PREFIX+zip_hash).encode() + bytes(1)
     data, record = package.seal(raw,key,package.VERSION)
     digest = hashlib.sha256(data).hexdigest()
     (out/assets[0]).write_bytes(data)
@@ -83,7 +91,19 @@ esac
     run(*command, "check")
     run(*command, "verify")
     assert digest in (out/"release-notes.md").read_text()
-    assert not list(out.glob("*.json"))
+    listing = out/"PPSA48753.json"
+    saved = listing.read_bytes()
+    app = json.loads(saved)
+    assert app["internalOnly"] is True and app["version"] == tag
+    assert app["sha256"] == zip_hash and app["titleid"] == "PPSA48753"
+    assert app["artifact_url"] == f"https://github.com/{repo}/releases/download/{tag}/{archive.name}"
+    listing.write_text("{}")
+    run(*command, "check", fail=True)
+    listing.write_bytes(saved)
+    store_zip.write_archive(archive, {**files, "eboot.bin": b"different build"})
+    run(*command, "prepare", fail=True)
+    assert store_zip.write_archive(archive, files) == zip_hash
+    run(*command, "check")
     env["TEST_TAG"] = "refs/tags/"+tag
     run(*command, "draft", fail=True)
     assert not (out/"arguments").exists()
@@ -94,7 +114,7 @@ esac
     assert args[args.index("--target")+1] == run("git","rev-parse","HEAD")
     assert args[args.index("--repo")+1] == repo
     assert "--draft" in args and "--prerelease" in args and "--latest=false" in args
-    assert args[-3:] == ["release/"+a for a in assets]
+    assert args[-4:] == ["release/"+a for a in assets]
     assert not any(a.endswith(".json") for a in args)
     for name in assets:
         path = out/name
@@ -105,4 +125,4 @@ esac
     run(*command,"prepare")
     run("git","remote","set-url","origin","https://github.com/other/project.git")
     run(*command,"draft",fail=True)
-    print("PASS signed fixture, three uploads, draft only, tag conflict, wrong repo and altered assets")
+    print("PASS signed fixture, paired ZIP, catalog, four uploads, draft only, tag conflict, wrong repo and altered assets")

@@ -75,7 +75,7 @@ static int SDLCALL communicate(void *unused) {
         nb_ipc_reader r={payload,h.length,0};
         io.stage="Decode state";
         if(!nb_state_unpack(&r,pending)) {errno=EPROTO;goto offline;}
-        bool importing=pending->dialog==WORKING;
+        bool importing=pending->dialog==WORKING || pending->dialog==TOOL_WORK;
         // The socket stays nonblocking. Only the next poll deadline changes.
         io.timeout_ms=importing?40000:3000;
         if(importing) {
@@ -225,7 +225,7 @@ static int run(Presenter *presenter,bool smoke) {
                 pending=previous;
                 if(!online) stage("dashboard connected");
                 online=true;
-                busy=current->dialog==WORKING;
+                busy=current->dialog==WORKING || current->dialog==TOOL_WORK;
                 if(busy) held=NONE;
                 dirty=true;
             }

@@ -13,6 +13,7 @@ import zlib
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from assets import metadata
+import store_zip
 
 TITLE = metadata()['titleId']
 VERSION = Path('VERSION').read_text().strip()
@@ -130,6 +131,8 @@ def embed(work, ca, revision):
     repo, key = channel()
     pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw) if key else bytes(32)
     build = work/'backend/build'
+    require(TITLE == store_zip.TITLE, 'Wrong store title')
+    zip_hash = store_zip.write_archive(build/store_zip.ARCHIVE, files)
     data = bytearray()
     stored = {}
     rows = []
@@ -155,6 +158,7 @@ def embed(work, ca, revision):
         '#include "bundle.h"\nconst Asset nb_assets[]={\n' + ''.join(rows) + '};\n'
         f'const size_t nb_count={len(rows)}, nb_roots_size={len(pem)}, nb_app_size={len(data)};\n'
         f'const char nb_repo[]="{repo}", nb_title[]="{TITLE}";\n'
+        f'const char nb_store_digest[]="{store_zip.PREFIX}{zip_hash}";\n'
         f'const char nb_media_info[]={json.dumps(media_info)};\n'
         f'const unsigned char nb_key[32]={initializer(pub)};\n')
     print(f'Embedded {len(files)} title files in {len(data):,} bytes plus {len(pem):,} bytes of CA roots')
@@ -186,12 +190,15 @@ def finish(work, output):
                 'Update identity changed during build')
     else:
         require((build/'public.bin').read_bytes() == bytes(32), 'Missing update identity')
+    archive = build/store_zip.ARCHIVE
+    store_zip.verify_archive(archive, payload, metadata())
     payload, record = seal(payload, key, VERSION)
     digest = hashlib.sha256(payload).hexdigest()
     output.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=output) as temp:
         stage = Path(temp)
         (stage/ELF).write_bytes(payload)
+        (stage/store_zip.ARCHIVE).write_bytes(archive.read_bytes())
         (stage/(ELF+'.sha256')).write_text(f'{digest}  {ELF}\n')
         if record:
             (stage/UPDATE).write_bytes(record)
@@ -200,7 +207,7 @@ def finish(work, output):
         for f in stage.iterdir():
             f.replace(output/f.name)
     print(f'Created {output/ELF} ({len(payload):,} bytes)  SHA256 {digest}')
-    print(f'Signed release for {repo}. Publish {ELF} and {UPDATE} together.' if key else
+    print(f'Signed release for {repo}. Publish {ELF}, {ELF}.sha256, {UPDATE} and {store_zip.ARCHIVE} together.' if key else
           'Offline build. Set NB_REPOSITORY=owner/repo at build time to enable signed updates.')
 
 

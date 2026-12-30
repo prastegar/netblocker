@@ -314,6 +314,10 @@ static void keycap(int x,int y,int key) {
     case OPTIONS:
         for(int i=-1;i<=1;i++) box(x-11,y+7*i-2,22,4,2,FG);
         break;
+    case LEFT:
+        line(x-8,y,x+1,y+8,2,FG);
+        line(x-8,y,x+1,y-8,2,FG);
+        break;
     case PAD_LR:
     case PAD_UD:
         for(int s=-1;s<=1;s+=2) for(int d=-1;d<=1;d+=2) {
@@ -409,7 +413,7 @@ static void eventrow(const Event *e,int x,int y,int w,bool detail) {
     if(detail) {
         const char *type=e->type==1?"A":e->type==28?"AAAA":e->type==65?"HTTPS":"Other";
         txt(x+834,y+7,2,MUTED,type);
-        txt(x+952,y+7,2,MUTED,reasons[e->reason]);
+        txt(x+952,y+7,2,MUTED,e->temporary?"Timed allow":reasons[e->reason]);
         time_t t=e->when;struct tm *tm=localtime(&t);
         if(tm) fmt(x+1133,y+7,2,MUTED,"%02d:%02d:%02d",tm->tm_hour,tm->tm_min,tm->tm_sec);
     }
@@ -507,14 +511,12 @@ static const char *description(unsigned mode) {
 static void profiles_view(const nb_view_state *u) {
 
     txt(70,196,6,FG,"Games & apps");
-    txt(72,242,2,MUTED,"DNS counts include background apps while a game is in focus. Totals reset when the service restarts.");
+    txt(72,242,2,MUTED,"Totals are saved by title ID. Lookups include background activity while the game is in focus.");
     const char *state=!u->live.detector?"Detection idle":
         u->live.detector==1?"Waiting for detector":u->live.foreground[0]?u->live.foreground:"No title in focus";
     char playing[80];
     if(*u->live.foreground) {
-        const char *name=u->live.foreground;
-        for(unsigned i=0;i<u->cfg.np;i++)
-            if(!strcmp(name,u->cfg.profiles[i].title)) {name=u->cfg.profiles[i].name;break;}
+        const char *name=game_label(&u->cfg,u->live.foreground);
         snprintf(playing,sizeof playing,"Now playing   /   %.28s",name);
         state=playing;
     }
@@ -631,8 +633,13 @@ static void directory_view(const nb_view_state *u) {
     unsigned n=log?u->live.used:rules?u->cfg.nr:u->cfg.nl;
 
     txt(70,196,6,FG,rules?"Personal rules":log?"DNS activity":"Blocklists");
-    txt(72,242,2,MUTED,rules?"Applies to a domain and its subdomains. The most specific personal rule wins.":
-        log?"Select a lookup to create a personal rule. Showing the 12 most recent requests.":
+    if(log) {
+        char summary[440];
+        snprintf(summary,sizeof summary,"%s    /    %u %s%s%s",
+            u->tools.suggestions?"Review 3+ blocks per host and game":"Live history    /    Last 96 requests",
+            n,u->tools.suggestions?"suggestions":"matches",*u->tools.search?"    /    Filter    ":"",u->tools.search);
+        fit(72,242,2,MUTED,summary,1430);
+    } else txt(72,242,2,MUTED,rules?"Applies to a domain and its subdomains. The most specific personal rule wins.":
         u->private_import?"New lists apply only to profiles you choose. Row switches control global blocking.":
         "New lists apply to all apps. Turn off Global import to attach new lists to profiles only.");
     if(u->tab==LISTS) {
@@ -643,6 +650,8 @@ static void directory_view(const nb_view_state *u) {
         txt(1294,185,2,FG,"Global import");
         toggle(1477,178,!u->private_import);
     } else if(log) {
+        box(795,151,349,54,12,u->tools.suggestions?0x185147:0x20354a);
+        PROMPTS(969,178,{TRIANGLE,u->tools.suggestions?"Live activity":"Suggestions"});
         box(1160,151,365,54,12,0x20354a);
         PROMPTS(1342,178,{OPTIONS,"Game diagnostics"});
     } else {
@@ -652,7 +661,9 @@ static void directory_view(const nb_view_state *u) {
     }
     panel(68,283,1464,495,22,PANEL,EDGE);
     txt(107,331,1,DIM,log?"DOMAIN":rules?"DOMAIN AND SUBDOMAINS":"SOURCE");
-    if(log) {
+    if(log && u->tools.suggestions) {
+        txt(860,331,1,DIM,"GAME IN FOCUS");txt(1115,331,1,DIM,"REASON");right(1490,331,1,DIM,"BLOCKS");
+    } else if(log) {
         txt(941,331,1,DIM,"TYPE");txt(1059,331,1,DIM,"REASON");txt(1240,331,1,DIM,"TIME");
         right(1490,331,1,DIM,"RESULT");
     } else {
@@ -666,8 +677,8 @@ static void directory_view(const nb_view_state *u) {
     }
     box(104,353,1392,1,0,EDGE);
     if(!n) {
-        mid(800,531,5,FG,rules?"No personal rules":log?"No queries yet":"No imported lists");
-        mid(800,582,2,MUTED,rules?"Add a domain above or choose one from Activity.":log?"Use the local DNS service to see lookups here.":
+        mid(800,531,5,FG,rules?"No personal rules":log?u->tools.suggestions?"No repeated blocks":*u->tools.search?"No matching lookups":"No queries yet":"No imported lists");
+        mid(800,582,2,MUTED,rules?"Add a domain above or choose one from Activity.":log?u->tools.suggestions?"Play a saved game with automatic detection active.":*u->tools.search?"Clear the filter or wait for new traffic.":"Use the local DNS service to see lookups here.":
             "Use a direct HTTPS link or place a file in " INBOX);
         return;
     }
@@ -676,7 +687,14 @@ static void directory_view(const nb_view_state *u) {
     for(int j=0;j<6 && start+j<(int)n;j++) {
         int i=j+start,y=392+67*j;
         if(i==idx)focus(92,y-28,1410,56);
-        if(log)eventrow(&u->live.events[i],107,y,1385,true);
+        if(log && u->tools.suggestions) {
+            const Event *e=&u->live.events[i];
+            circ(114,y,5,AMBER);
+            fit(136,y+7,2,FG,e->domain,672);
+            fit(860,y+7,2,BLUE,game_label(&u->cfg,e->game),233);
+            txt(1115,y+7,2,MUTED,reasons[e->reason]);
+            char total[20];snprintf(total,sizeof total,"%u",e->hits);right(1490,y+7,3,AMBER,total);
+        } else if(log)eventrow(&u->live.events[i],107,y,1385,true);
         else if(rules) {
             const Rule *r=u->cfg.rules+i;
             fit(115,y+8,2,FG,r->domain,1070);
@@ -727,7 +745,7 @@ static void update_panel(const nb_view_state *u) {
     bool explain=u->update_row==1 && can_check;
     fit(350,explain?649:665,2,BLUE,note,900);
     if(explain) {
-        const char *hint=!v->managed?"In-app installs require a matching /data/netBlocker/netBlocker.elf.":
+        const char *hint=!v->managed?"Store users need the dashboard and ELF from the same release.":
             v->automatic?"On   /   Signed updates install in the background. Restart to apply.":
                          "Off   /   Ask before installing. Turn on to install the latest release.";
         fit(350,682,1,MUTED,hint,900);
@@ -768,8 +786,93 @@ static void recovery_panel(const nb_view_state *u) {
     button(814,601,456,"Continue to dashboard",u->continue_dns,false);
     PROMPTS(800,704,{PAD_LR,"Choose"},{ACCEPT,"Select"},{BACK,"Continue"});
 }
+static void network_tools(const nb_view_state *u) {
+    const ToolPanel *p=&u->tools;
+    unsigned sel=p->cursor;
+    if(u->dialog==TOOL_CONFIRM) {
+        bool clear=sel==CLEAR_TIMERS,save=sel==BACKUP_SETTINGS;
+        panel(256,208,1088,475,24,PANEL,0x43627b);
+        txt(316,282,1,AMBER,clear?"TEMPORARY ACCESS":"SETTINGS BACKUP");
+        txt(316,351,5,FG,clear?"End all temporary exceptions?":save?"Save a local backup?":"Restore saved settings?");
+        fit(317,416,2,FG,clear?"Your permanent rules will apply immediately.":save?
+            "Replaces the previous backup. It contains private domains and list URLs.":
+            "Replaces rules, lists, profiles, redirects, DNS and automatic update preferences.",963);
+        fit(317,466,2,MUTED,clear?"Already cached answers may remain in use.":save?
+            "Keep a copy off the console. Timers, logs and game totals are excluded.":
+            "Only restore a trusted backup. It may enable automatic downloads.",960);
+        if(!clear) txt(317,526,2,BLUE,ROOT "/settings.nbb");
+        PROMPTS(800,613,{ACCEPT,clear?"End all":save?"Save backup":"Restore"},{BACK,"Cancel"});
+        return;
+    }
+    const char *names[]={"DNS health check","HTTPS blocklist refresh","Profile activation alerts",
+                         "End temporary exceptions","Back up settings","Restore settings"};
+    const char *freq[]={"Off","Every 6 hours","Daily","Weekly"};
+    char count[32];snprintf(count,sizeof count,"%u active",p->timers);
+    const char *labels[]={"Run check",freq[u->cfg.refresh],"",count,"Export","Review"};
+    panel(236,64,1128,774,26,PANEL,0x43627b);
+    txt(301,144,5,FG,"Network tools");
+    right(1296,142,1,dns_limited(&u->live)?AMBER:GREEN,dns_limited(&u->live)?"CHECK LISTENERS":"LOCAL DNS ONLINE");
+    box(300,178,1000,1,0,EDGE);
+    for(unsigned i=0;i<TOOL_COUNT;i++) {
+        int y=229+69*(int)i;
+        if(i==sel) focus(291,y-32,1018,60);
+        txt(320,y+7,3,FG,names[i]);
+        if(i==PROFILE_ALERTS) toggle(1248,y,!u->cfg.quiet);
+        else right(1275,y+7,2,i==CLEAR_TIMERS && !p->timers?DIM:GREEN,labels[i]);
+    }
+    box(300,626,1000,1,0,EDGE);
+    const char *line[]={
+        *p->health?p->health:"Query example.org using your configured resolver and time its response.",
+        "Refresh all HTTPS lists, including lists used only by profiles.",
+        "Show a console notification when a game activates a profile.",
+        "Remove all timed exceptions. Permanent rules stay in place.",
+        "Save policy, profiles, redirects, preferences and cached lists.",
+        "Restore a trusted settings backup and replace the current configuration."
+    };
+    const char *detail[]={
+        *p->filtering?p->filtering:"Checks a blocked name on local DNS when one is available.",
+        !u->cfg.refresh?"Manual refresh only. Local files always require a manual refresh.":
+            *p->schedule?p->schedule:"Checks run while the background service is running.",
+        "Manual sessions and repeated checks do not trigger alerts.",
+        "Use Activity to allow a single host for 5, 15 or 30 minutes.",
+        ROOT "/settings.nbb", ROOT "/settings.nbb"
+    };
+    fit(304,678,2,BLUE,line[sel],993);
+    fit(304,719,2,MUTED,detail[sel],993);
+    PROMPTS(800,783,{PAD_UD,"Navigate"},{sel==REFRESH_LISTS?PAD_LR:NONE,"Schedule"},
+        {ACCEPT,sel==PROFILE_ALERTS?"Toggle":sel==CHECK_DNS?"Run check":"Select"},{BACK,"Back"});
+}
+static void inspect_host(const nb_view_state *u) {
+    static const char *lengths[]={"Allow 5 min","Allow 15 min","Allow 30 min","End timer"};
+    const ToolPanel *p=&u->tools;
+    panel(235,163,1130,568,24,PANEL,0x43627b);
+    txt(294,234,1,GREEN,u->inspected.hits>=3?"REPEATED BLOCKS    /    REVIEW":"DNS ACTIVITY    /    REVIEW");
+    if(p->remaining) {
+        char left[50];snprintf(left,sizeof left,"Timer    %u:%02u",p->remaining/60,p->remaining%60);
+        right(1300,234,2,AMBER,left);
+    }
+    fit(294,308,4,FG,u->inspected.domain,1000);
+    if(*u->inspected.game) fmt(294,361,2,MUTED,"During %s    /    %u lookup%s    /    Includes background apps",
+        u->inspected.game,u->inspected.hits,u->inspected.hits==1?"":"s");
+    else txt(294,361,2,MUTED,"Changes apply to DNS requests from the whole console.");
+    button(294,405,310,"Block",u->col==0,false);
+    button(622,405,310,"Always allow",u->col==1,false);
+    button(950,405,355,lengths[p->duration],u->col==2,false);
+    fit(294,521,2,BLUE,u->col==2?"Temporary access covers this exact host. Active profile restrictions still apply.":
+        "Permanent rules cover this domain and its subdomains.",1006);
+    txt(294,562,2,MUTED,"A blocked lookup alone does not mean the game needs this domain.");
+    PROMPTS(800,662,{PAD_LR,"Choose"},{TRIANGLE,"Duration"},{ACCEPT,"Apply"},{BACK,"Cancel"});
+}
 static void dialog(const nb_view_state *u) {
     for(int j=0;j<H;j++)for(int i=0;i<W;i++)dot(i,j,0x020712,197);
+    if(u->dialog==TOOL_WORK) {
+        panel(322,298,956,304,23,PANEL,0x43627b);
+        mid(800,433,5,FG,u->tools.cursor==BACKUP_SETTINGS?"Saving backup":"Checking backup and restoring settings");
+        mid(800,506,2,MUTED,"The DNS service is still running.");
+        return;
+    }
+    if(u->dialog==TOOLS || u->dialog==TOOL_CONFIRM) {network_tools(u);return;}
+    if(u->dialog==INSPECT) {inspect_host(u);return;}
     if(u->dialog==DNS_RECOVERY) {recovery_panel(u);return;}
     if(u->dialog==UPDATE_OFFER) {
         const UpdateState *v=&u->updates;
@@ -786,7 +889,7 @@ static void dialog(const nb_view_state *u) {
             PROMPTS(800,638,{PAD_LR,"Choose"},{ACCEPT,"Select"},{BACK,"Later"});
         } else {
             txt(344,427,2,FG,"This copy is managed outside netBlocker.");
-            txt(344,467,2,MUTED,"Update it in PLDMGR or replace the ELF used by your loader.");
+            txt(344,467,2,MUTED,"Update your loader ELF and any store dashboard together.");
             button(344,512,912,"Got it",true,false);
             PROMPTS(800,638,{ACCEPT,"Dismiss"},{BACK,"Back"});
         }
@@ -803,8 +906,8 @@ static void dialog(const nb_view_state *u) {
             txt(350,204,2,MUTED,tips[u->action-ROUTE_HOST]);
         } else {
         panel(290,95,1020,690,25,PANEL,0x43627b);
-        txt(348,164,5,FG,u->action==SET_TITLE?"Foreground title ID":u->action==SET_LABEL?"Profile name":u->action==ADD_URL?"Add HTTPS blocklist":u->action==ADD_ALLOW?"Allow domain":"Block domain");
-        txt(350,204,2,MUTED,u->action==SET_TITLE?"Enter the title ID from your console. Clear it to switch manually.":u->action==SET_LABEL?"Choose a label for your app or game. Profiles affect all console DNS.":u->action==ADD_URL?"Use a trusted direct .txt URL without a password or access token.":"Include the hostname only. All subdomains are covered.");
+        txt(348,164,5,FG,u->action==SEARCH_LOG?"Search live activity":u->action==SET_TITLE?"Foreground title ID":u->action==SET_LABEL?"Profile name":u->action==ADD_URL?"Add HTTPS blocklist":u->action==ADD_ALLOW?"Allow domain":"Block domain");
+        txt(350,204,2,MUTED,u->action==SEARCH_LOG?"Search a host, game name or title ID. Leave empty to clear.":u->action==SET_TITLE?"Enter the title ID from your console. Clear it to switch manually.":u->action==SET_LABEL?"Choose a label for your app or game. Profiles affect all console DNS.":u->action==ADD_URL?"Use a trusted direct .txt URL without a password or access token.":"Include the hostname only. All subdomains are covered.");
         }
         box(348,230,904,66,12,0x081323);
         const char *s=u->input;
@@ -816,7 +919,7 @@ static void dialog(const nb_view_state *u) {
             char ch=keyboard[i/10][i%10];
             char label[]={u->upper?(char)toupper((unsigned char)ch):ch,0};
             box(x,y,82,56,11,i==u->key?GREEN:0x23364d);
-            if(i==49 && (u->action==SET_LABEL || u->action==ROUTE_NAME)){mid(x+41,y+35,0,i==u->key?DARK:FG,"Space");continue;}
+            if(i==49 && (u->action==SET_LABEL || u->action==ROUTE_NAME || u->action==SEARCH_LOG)){mid(x+41,y+35,0,i==u->key?DARK:FG,"Space");continue;}
             mid(x+41,y+36,3,i==u->key?DARK:FG,label);
         }
         button(349,657,446,"Delete",u->key==50,false);
@@ -835,7 +938,6 @@ static void dialog(const nb_view_state *u) {
         }
         PROMPTS(800,687,{u->nfiles?ACCEPT:NONE,"Import"},{BACK,"Cancel"});
     } else {
-        bool inspect=u->dialog==INSPECT;
         panel(290,260,1020,360,25,PANEL,0x43627b);
         const char *t="", *d="";
         switch(u->dialog) {
@@ -843,7 +945,6 @@ static void dialog(const nb_view_state *u) {
             d="Your rules stay in place. Restart the service to use the new release.";break;
         case CONFIRM_OLD:t="Restore the previous release?";
             d="Automatic updates will turn off. Restart the service to finish restoring.";break;
-        case INSPECT:t="Create personal rule";d=u->inspected.domain;break;
         case EXIT_APP:t="Close netBlocker?";d="The separate DNS service can continue running.";break;
         case START_PROFILE:t="Start a 30-minute session?";
             d="This affects the whole console and overrides automatic selection.";break;
@@ -855,11 +956,7 @@ static void dialog(const nb_view_state *u) {
         case WORKING:t="Reading blocklist";d="The current rules stay active while the new list is checked.";break;
         }
         txt(345,344,5,FG,t);fit(346,412,2,MUTED,d,915);
-        if(inspect) {
-            button(345,482,437,"Block",!u->col,false);
-            button(807,482,438,"Allow",u->col,false);
-            PROMPTS(800,574,{PAD_LR,"Choose"},{ACCEPT,"Save"},{BACK,"Cancel"});
-        } else if(u->dialog!=WORKING) {
+        if(u->dialog!=WORKING) {
             const char *action=u->dialog==REMOVE?"Remove":u->dialog==START_PROFILE?"Start session":
                 u->dialog==CONFIRM_NEW?"Install":u->dialog==CONFIRM_OLD?"Restore":
                 u->dialog==EXIT_APP?"Close app":"Confirm";
@@ -1298,10 +1395,12 @@ const uint32_t *render_view(const nb_view_state *u,const char *connection) {
         logo();
         panel(266,170,1068,560,30,PANEL,0x355366);
         shield(800,295,75);
-        mid(800,462,5,FG,"Waiting for the dashboard service");
-        mid(800,521,3,GREEN,connection?connection:"Connecting to netBlocker.elf");
-        mid(800,578,2,FG,"Media   " NB_VERSION "     /     Build ID   " NB_BUILD_ID);
-        mid(800,620,1,MUTED,"Retrying automatically    /    Check /data/netBlocker/service.log");
+        mid(800,412,5,FG,"Waiting for the dashboard service");
+        mid(800,465,3,GREEN,"Start netBlocker.elf v" NB_VERSION " once in your loader");
+        mid(800,507,2,FG,"Store install? Get the matching ELF from github.com/prastegar/netblocker/releases");
+        mid(800,551,2,MUTED,connection?connection:"Connecting to netBlocker.elf");
+        mid(800,588,2,FG,"Media   " NB_VERSION "     /     Build ID   " NB_BUILD_ID);
+        mid(800,622,1,MUTED,"Retrying automatically    /    Check /data/netBlocker/service.log");
 #ifdef PS5
         PROMPTS(800,674,{BACK,"How to close"});
 #else
@@ -1320,11 +1419,16 @@ const uint32_t *render_view(const nb_view_state *u,const char *connection) {
     bool is_switch=(u->tab==HOME && u->row>0 && u->row<=3) ||
         (u->tab==LISTS && (u->row || u->col==2));
     if(u->tab!=LOG || u->live.used)
-        x=hint(x,ACCEPT,is_switch?"Toggle":item?"Switch action":u->tab==LOG?"Create rule":"Select");
+        x=hint(x,ACCEPT,is_switch?"Toggle":item?"Switch action":u->tab==LOG?"Review":"Select");
     if(u->tab==PROFILES && u->row) {
         x=hint(x,SQUARE,"Remove");
         x=hint(x,TRIANGLE,timer_active(&u->cfg) && u->cfg.manual==(unsigned)u->row?"Stop timer":"Start 30 min");
     }
+    if(u->tab==LOG) {
+        x=hint(x,SQUARE,"Search");
+        if(*u->tools.search) x=hint(x,LEFT,"Clear filter");
+    }
+    if(u->tab==HOME) x=hint(x,SQUARE,"Network tools");
     if(item)x=hint(x,SQUARE,"Remove");
     if(item && u->tab==LISTS)x=hint(x,TRIANGLE,"Refresh");
     if(u->tab==HOME && dns_limited(&u->live)) x=hint(x,TRIANGLE,"DNS details");
@@ -1337,6 +1441,7 @@ const uint32_t *render_view(const nb_view_state *u,const char *connection) {
         const UpdateState *v=&u->updates;
         prompt_right(1528,840,OPTIONS,v->pending?"Restart required":v->available?"Update available":"netBlocker updates");
     } else if(u->tab==PROFILES) prompt_right(1528,840,OPTIONS,"Browse apps");
+    else if(u->tab==LISTS) prompt_right(1528,840,OPTIONS,"Schedule");
     else if(u->tab==RULES) prompt_right(1528,840,OPTIONS,"Network routing");
     else right(1528,847,0,DIM,"netBlocker   /   " NB_VERSION);
 toast:

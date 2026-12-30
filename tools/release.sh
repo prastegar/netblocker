@@ -22,7 +22,7 @@ git_id() { git rev-parse --verify HEAD 2>/dev/null || echo untracked; }
 
 marker() {
     printf '%s ' "$(git_id)"
-    shasum -a 256 release/netBlocker.elf
+    shasum -a 256 release/netBlocker.elf release/PPSA48753.zip
 }
 
 if [[ -L release ]]; then
@@ -58,7 +58,7 @@ case "${1:-}" in
         "$python" prepare_store.py "$repo" --check
         tmp=$(mktemp -d)
         trap 'rm -rf "$tmp"' EXIT
-        for asset in netBlocker.elf netBlocker.elf.sha256 netBlocker.update; do
+        for asset in netBlocker.elf netBlocker.elf.sha256 netBlocker.update PPSA48753.zip; do
             curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
                 --max-time 180 --max-filesize 67108864 --output "$tmp/$asset" \
                 "https://github.com/$repo/releases/download/$tag/$asset"
@@ -89,7 +89,7 @@ case "${1:-}" in
         fi
         gh release create "$tag" --repo "$repo" --target "$commit" --draft --prerelease --latest=false \
             --title "netBlocker $tag" --notes-file release/release-notes.md \
-            release/netBlocker.elf release/netBlocker.elf.sha256 release/netBlocker.update
+            release/netBlocker.elf release/netBlocker.elf.sha256 release/netBlocker.update release/PPSA48753.zip
         ;;
     *) echo "Usage: bash tools/release.sh {build|prepare|check|draft|verify}" >&2; exit 2 ;;
 esac

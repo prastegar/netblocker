@@ -21,7 +21,7 @@ int main(void) {
     Status fresh={.count=6,.used=6};
     assert(refresh_activity(&activity,&fresh) && activity.row==5);
     assert(!refresh_activity(&activity,&fresh));
-    fresh.count=30;fresh.used=RECENT;
+    fresh.count=RECENT+30;fresh.used=RECENT;
     assert(refresh_activity(&activity,&fresh) && activity.row==RECENT-1);
     fresh=(Status){0};
     assert(refresh_activity(&activity,&fresh) && activity.row==0);

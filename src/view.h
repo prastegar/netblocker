@@ -3,11 +3,17 @@
 #include "net.h"
 #include "updates.h"
 #include "display.h"
+#include <string.h>
 #include "diagnostics.h"
-#define NB_STATE_SCHEMA 6u
+#define NB_STATE_SCHEMA 7u
 #define FILES 128
+enum ToolRow { CHECK_DNS, REFRESH_LISTS, PROFILE_ALERTS, CLEAR_TIMERS, BACKUP_SETTINGS, RESTORE_SETTINGS, TOOL_COUNT };
+typedef struct {
+    unsigned cursor, duration, remaining, timers, suggestions;
+    char search[NAME], health[128], filtering[128], schedule[128];
+} ToolPanel;
 enum Screen { HOME, RULES, LISTS, LOG, PROFILES, TAB_COUNT };
-enum Dialog { NORMAL, CONFIRM_MODE, TYPING, PICK, REMOVE, EXIT_APP, WORKING, INSPECT, EDIT_PROFILE, START_PROFILE, UPDATE_PANEL, UPDATE_OFFER, CONFIRM_NEW, CONFIRM_OLD, DNS_RECOVERY, DIAGNOSTICS,
+enum Dialog { NORMAL, CONFIRM_MODE, TYPING, PICK, REMOVE, EXIT_APP, WORKING, INSPECT, EDIT_PROFILE, START_PROFILE, UPDATE_PANEL, UPDATE_OFFER, CONFIRM_NEW, CONFIRM_OLD, DNS_RECOVERY, TOOLS, TOOL_CONFIRM, TOOL_WORK, DIAGNOSTICS,
     ROUTE_LIST, ROUTE_EDIT, ROUTE_REVIEW, LOOKUP_MENU, APP_PICKER };
 #define TILE_COLS 5u
 #define TILE_COUNT 10u
@@ -33,7 +39,12 @@ typedef struct {
     uint32_t cursor,slot,field,command,remaining,choice;
     char info[160],resolver[IP_TEXT];
 } RoutePanel;
-enum Action { ADD_BLOCK, ADD_ALLOW, ADD_URL, SET_LABEL, SET_TITLE, ROUTE_HOST, ROUTE_IPV4, ROUTE_IPV6, ROUTE_TITLE, ROUTE_NAME, DNS_ADDRESS };
+enum Action { ADD_BLOCK, ADD_ALLOW, ADD_URL, SET_LABEL, SET_TITLE, SEARCH_LOG, ROUTE_HOST, ROUTE_IPV4, ROUTE_IPV6, ROUTE_TITLE, ROUTE_NAME, DNS_ADDRESS };
+static inline const char *game_label(const Config *c,const char *id) {
+    if(*id) for(unsigned i=0;i<c->np;i++)
+        if(!strcmp(c->profiles[i].title,id)) return c->profiles[i].name;
+    return id;
+}
 static inline bool dns_limited(const Status *s) {
     return s->dns4_error || s->dns6_error;
 }

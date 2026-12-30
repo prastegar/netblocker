@@ -23,6 +23,8 @@ static bool read_List(nb_ipc_reader *w, List *v) {
     return true;
 }
 static bool read_Event(nb_ipc_reader *w, Event *v) {
+    if(!nb_ipc_get_u32(w,&v->temporary) || v->temporary>1) return false;
+    if(!nb_ipc_get_text(w,v->game,sizeof v->game) || !nb_ipc_get_u32(w,&v->hits) || v->hits>RECENT) return false;
     if(!nb_ipc_get_text(w,v->domain,sizeof v->domain)) return false;
     { uint32_t n; if(!nb_ipc_get_u32(w,&n)) return false; v->when=n; }
     { uint32_t n; if(!nb_ipc_get_u32(w,&n) || n>UINT16_MAX) return false; v->type=n; }
@@ -192,6 +194,17 @@ static bool read_diag(nb_ipc_reader *w, DiagPage *p) {
 }
 static bool read_view(nb_ipc_reader *w, nb_view_state *v) {
     if(!read_Config(w,&v->cfg)) return false;
+    if(!nb_ipc_get_u32(w,&v->cfg.refresh)) return false;
+    if(!nb_ipc_get_u32(w,&v->cfg.quiet)) return false;
+    if(!nb_ipc_get_u32(w,&v->tools.cursor)) return false;
+    if(!nb_ipc_get_u32(w,&v->tools.duration)) return false;
+    if(!nb_ipc_get_u32(w,&v->tools.remaining)) return false;
+    if(!nb_ipc_get_u32(w,&v->tools.timers)) return false;
+    if(!nb_ipc_get_u32(w,&v->tools.suggestions)) return false;
+    if(!nb_ipc_get_text(w,v->tools.search,sizeof v->tools.search)) return false;
+    if(!nb_ipc_get_text(w,v->tools.health,sizeof v->tools.health)) return false;
+    if(!nb_ipc_get_text(w,v->tools.filtering,sizeof v->tools.filtering)) return false;
+    if(!nb_ipc_get_text(w,v->tools.schedule,sizeof v->tools.schedule)) return false;
     if(!read_UpdateState(w,&v->updates)) return false;
     if(!read_Profile(w,&v->draft)) return false;
     if(!read_Status(w,&v->live)) return false;
@@ -224,6 +237,9 @@ static bool read_view(nb_ipc_reader *w, nb_view_state *v) {
     return true;
 }
 static bool valid(const nb_view_state *v) {
+    if(v->cfg.refresh>3 || v->cfg.quiet>1 || v->tools.cursor>=TOOL_COUNT ||
+       v->tools.duration>3 || v->tools.remaining>1800 || v->tools.timers>TIMERS ||
+       v->tools.suggestions>1) return false;
     if(v->cfg.mode>OPEN || v->live.mode>OPEN || v->cfg.resolver>=3 ||
        v->cfg.presets>7 || v->cfg.manual>v->cfg.np || v->live.detector>2 ||
        v->live.manual>1 || v->live.session>MAX_PROFILES ||
@@ -236,6 +252,8 @@ static bool valid(const nb_view_state *v) {
     for(unsigned i=0;i<v->live.used;i++) if(v->live.events[i].reason>ROUTED) return false;
     if(v->dialog>=ROUTE_LIST && v->dialog<=LOOKUP_MENU && (v->routing.cursor>=FIRST_ROUTE+v->cfg.routes.count ||
        (v->routing.slot!=MAX_ROUTES && v->routing.slot>=v->cfg.routes.count))) return false;
+    if(v->dialog==TOOL_CONFIRM && v->tools.cursor<CLEAR_TIMERS) return false;
+    if(v->dialog==TOOL_WORK && v->tools.cursor<BACKUP_SETTINGS) return false;
     if(v->dialog==UPDATE_OFFER && (v->update_row>1 || !v->updates.enabled ||
        !v->updates.available || !*v->updates.latest || v->updates.automatic ||
        v->updates.busy || v->updates.pending)) return false;

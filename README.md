@@ -1,22 +1,23 @@
-# netBlocker 0.10.0
+# netBlocker 0.10.1
 
 netBlocker lets you filter DNS requests on a homebrew-enabled PS5. Use your controller to block domains, manage game profiles and see which lookups were blocked. The background service keeps filtering when you close the Media dashboard.
 
 **Before you start** — New installations block PlayStation Network, system update domains and telemetry domains by default. PSN sign-in and games that require it may stop working. Upgrades keep your saved choices.
 
-[Install](#install-on-ps5) · [Set up DNS](#set-up-dns) · [Configure filtering](#configure-filtering) · [Games](#pick-an-app-or-game) · [Troubleshooting](#troubleshooting)
+[Install](#install-on-ps5) · [Set up DNS](#set-up-dns) · [Configure filtering](#configure-filtering) · [Activity](#search-live-activity) · [Network tools](#network-tools) · [Games](#pick-an-app-or-game) · [Troubleshooting](#troubleshooting)
 
 ![Overview with example DNS activity](docs/overview.png)
 
 ## Install on PS5
 
-You need a PS5 that can run homebrew, a background ELF loader such as PLDMGR, ShadowMountPlus and the **netBlocker.elf** release file. The ELF includes the dashboard and game detector. This pre-release still needs confirmation on firmware 13.40 with Kstuff-ng and ShadowMountPlus.
+You need a PS5 that can run homebrew, a background ELF loader such as PLDMGR, and ShadowMountPlus. **Save your DNS settings first.** If you already use netBlocker, follow [Update an existing installation](#update-an-existing-installation).
 
-1. **Save your current DNS settings** so you can restore them later. If netBlocker is already installed, follow [Update an existing installation](#update-an-existing-installation).
-2. Create `/data/netBlocker/` if needed. Copy the ELF to `/data/netBlocker/netBlocker.elf`.
-3. Start the ELF **once** in your loader. Skip the manual launch if it already started automatically.
-4. Let ShadowMountPlus rescan, then open **Media → netBlocker**. If the tile is missing, check [Troubleshooting](#troubleshooting).
-5. Wait for **DNS online** on Overview before changing your console’s DNS.
+Choose one way to install the dashboard. Both require the [matching netBlocker.elf](https://github.com/prastegar/netblocker/releases/tag/v0.10.1).
+
+- **ELF only (recommended)** — Copy the ELF to `/data/netBlocker/netBlocker.elf` or use the copy provided by your loader. The first launch installs the Media dashboard and includes game detection.
+- **Store dashboard** — If available in your store, install the dashboard on internal storage **before** running the ELF. Use the ELF from the same release. The tile alone cannot start the DNS service. See [store setup and switching methods](docs/INSTALL.md#store-dashboard).
+
+Start the ELF **once** in your loader. Skip this step if autostart already ran it. Let ShadowMountPlus rescan, then open **Media → netBlocker**. Wait for **DNS online** before changing your console’s DNS.
 
 Keep the service running while filtering. After a restart, start it again unless your loader does that automatically. To close the dashboard, use the PS5 Home screen. Pressing ○ on a main tab opens the closing guide.
 
@@ -93,7 +94,45 @@ Open **Rules → Options → New redirect**. Enter an exact hostname and a desti
 
 ![Saved game with example activity totals](docs/profiles.png)
 
-Select a saved title to see time in focus, lookups, blocks and redirects. Counts include background activity during detected focus. They reset when the service restarts or you remove the title. Opening the dashboard can change which app is in focus.
+Select a saved title to see time in focus, lookups, blocks and redirects. Counts include background activity during detected focus. Totals are saved by title ID in `/data/netBlocker/games.txt` about every 30 seconds and on a clean shutdown. Removing a title clears its totals. Abrupt shutdowns can lose recent changes. Opening the dashboard can change which app is in focus.
+
+## Search live activity
+
+Open **Activity** to follow the last 96 DNS requests. The newest appears first. Lookups stay in memory until they roll off the list or the service stops.
+
+- Press **□** to search by part of a hostname, game name or saved title ID. Press **Options** to apply the search. Press **D-pad left** to clear it.
+- Press **△** for **Suggestions**. Hosts blocked at least three times during detected play with the same saved title are grouped and ranked by count. Press **△** again for live activity.
+- Press **✕** on a result to review it. Background apps share this DNS service. A repeated block does not prove that the game needs that host. Suggestions never change your rules automatically.
+
+![Repeated blocks grouped by title and hostname](docs/suggestions.png)
+
+### Try a temporary exception
+
+On the review screen, highlight the timed option. Press **△** to cycle through 5, 15 or 30 minutes and **✕** to apply. An active host also offers **End timer**. Use **Overview → □ → End temporary exceptions** to cancel all timers.
+
+![Reviewing a five-minute exact-host exception](docs/temporary.png)
+
+Only that exact hostname gets a temporary exception, across the whole console. In Filter mode this overrides personal blocks, presets and global lists. **Block all** and game profile restrictions still apply. Use caution with system update domains. Up to 16 timers run at once. They end on expiry, restore or service restart. Cached DNS answers and existing connections can outlast an exception.
+
+## Network tools
+
+Press **□** on **Overview**. **Blocklists → Options** opens the same controls at the refresh schedule.
+
+![Network tools with illustrative health check results](docs/health.png)
+
+| Control | What it does |
+| --- | --- |
+| DNS health check | Times an IPv4 address lookup for `example.org` at the configured upstream. Skips that query if blocked. Checks a blocked test name through a local DNS listener when possible. This tests the resolver independently of the PS5 network settings. |
+| HTTPS blocklist refresh | Choose Off (default), every 6 hours, daily or weekly. The service refreshes remote lists in the background, including profile-only lists. Local files still use **△** for manual refresh. Failed transfers keep the previous list and retry after 30 minutes. |
+| Profile activation alerts | Enabled by default. Shows a notification when a detected title activates a saved profile. Manual sessions stay silent. |
+
+### Back up or restore settings
+
+1. Choose **Back up settings** and confirm. This replaces `/data/netBlocker/settings.nbb`. Copy the file to a private location off the console. It contains readable domains, list URLs and addresses.
+2. To restore, place a trusted backup at that same path. Choose **Restore settings** and review the confirmation. The backup replaces the filtering mode, presets, resolver, personal rules, profiles, cached lists, redirects, refresh schedule and alert preference. It can also re-enable automatic app installation on a managed build.
+3. Check **Overview → Options** for the automatic update setting. Run **DNS health check** and confirm your game profiles. If you imported local files, keep their original text files for future manual refreshes.
+
+Backups include the cached lists for offline use. They exclude game totals, live lookups, diagnostic captures, active timers, the application and the console's own network settings. The checksum detects damaged files. Only use backups you trust.
 
 ## Game Network Diagnostics
 
@@ -107,7 +146,9 @@ Use this when a game fails to connect and you want to check whether a DNS rule w
 
 ## Update an existing installation
 
-Open **Overview → Options → Automatic updates** and press **✕** to change the setting. This controls netBlocker itself. It has no effect on the PS5 system update filter.
+**Store dashboard** — Update the dashboard and loader ELF together using [the store instructions](docs/INSTALL.md#store-dashboard). Signed builds can notify you of newer stable releases. In-app installation and rollback are disabled for this setup.
+
+**ELF only** — Open **Overview → Options → Automatic updates** and press **✕** to change the setting. This controls netBlocker itself. It has no effect on the PS5 system update filter.
 
 - **Off by default** — Signed builds still check for new versions. Choose **Update now** or **Later** when prompted. Press **○** to defer.
 - **On** — netBlocker checks immediately and installs the latest signed release in the background. DNS stays active. The new version starts the next time your loader launches the updated ELF.
@@ -116,11 +157,11 @@ Open **Overview → Options → Automatic updates** and press **✕** to change 
 
 In-app installation requires a matching file at `/data/netBlocker/netBlocker.elf`. If PLDMGR maintains a separate copy, update it there. See [update timing, activation and rollback](docs/UPDATES.md#using-the-controller).
 
-### Manual update
+### Manual update with the ELF only
 
 1. Restore your previous DNS settings, close the dashboard and stop the old service. Back up `/data/netBlocker/`.
 2. Replace only `/data/netBlocker/netBlocker.elf`. Keep your policy, cache, imports and installed Media folder.
-3. Start the new ELF once and rescan ShadowMountPlus. For 0.10.0, check that `PPSA48753` shows version `01.010.000`.
+3. Start the new ELF once and rescan ShadowMountPlus. For 0.10.1, check that `PPSA48753` shows version `01.010.001`.
 4. Reopen the dashboard, confirm **DNS online**, then [reapply local DNS](#set-up-dns) and check Activity.
 
 ## Troubleshooting
@@ -129,7 +170,7 @@ In-app installation requires a matching file at `/data/netBlocker/netBlocker.elf
 | --- | --- |
 | No Media tile | Check `/data/netBlocker/install.log` and rescan ShadowMountPlus. |
 | Waiting for the service | Check `/data/netBlocker/service.log` for a current heartbeat and dashboard listener. Start the ELF only if it is stopped. |
-| Pairing failed | Compare the build IDs on the waiting screen and in the logs. Rescan and use the Media tile installed by the running ELF. |
+| Pairing failed | Compare the build IDs on the waiting screen and in the logs. Rescan and use the Media tile paired with this exact ELF. For a store install, check both downloads. |
 | Address in use | Check for a duplicate launch or another DNS service. Avoid starting another copy. |
 | DNS limited or offline | Press **△** on Overview to check listeners. The address `127.0.0.1` requires the IPv4 listener. Restore working DNS until it is ready. |
 | A game is missing | Refresh the picker and check ShadowMountPlus. Use **□** for manual entry if needed. Leave file permissions unchanged. |
