@@ -11,6 +11,6 @@ The ELF installs Media title PPSA48753 under `/data/homebrew/PPSA48753` and stor
 
 Tested firmware, loader, ShadowMountPlus version and results — [add confirmed results]
 
-Distribution license or permission to mirror — [state the permission you can grant]
+Free noncommercial mirrors may redistribute the unmodified ELF under the [netBlocker Source-Available License](https://github.com/prastegar/netblocker/blob/v0.10.0/LICENSE). Please keep the embedded license and third-party notices intact. Commercial use requires a separate paid written license. AI use is prohibited.
 
 Thank you for reviewing the request.

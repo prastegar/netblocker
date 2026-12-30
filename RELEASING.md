@@ -76,7 +76,9 @@ If no run starts, or assets were still becoming available, run **Publish PLDMGR 
 
 ## Follow up on existing requests
 
-After verifying the preview feed, use the generated `release/listing-request.md` in the existing [PLDMGR mirror](https://github.com/itsPLK/ps5-payloads-mirror/issues/81) and [Payloads Atlas](https://github.com/lucaszhongsj/ps5-payloads-atlas/issues/16) threads as needed. Keep v0.10.0 links live. Send a short update in any private submission thread only if the submitted asset needs changing. Share confirmed firmware results for this build only. If a listing requires stable releases, wait until the tested version qualifies.
+The packager includes the [project license](LICENSE) in the installed `assets/BUILD.txt` alongside separate third-party notices. Before release, verify that the tag contains the license, the release notes link to that exact revision and the bundled dependencies permit the planned distribution. Keep the three existing release assets.
+
+Once the stable feed works, fill in the confirmed compatibility results and check the mirror terms in `release/listing-request.md`. Submit the request to [PS5 Payloads Mirror issues](https://github.com/itsPLK/ps5-payloads-mirror/issues/new/choose). The maintainers decide on inclusion.
 
 ## Offline checks
 

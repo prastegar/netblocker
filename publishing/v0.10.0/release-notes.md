@@ -24,6 +24,10 @@ After the catalog deploys, choose **Settings → Manage Sources → Add Source**
 - Preview builds — `https://prastegar.github.io/netblocker/preview/payloads.json`
 - Stable builds, available after the first stable release — `https://prastegar.github.io/netblocker/payloads.json`
 
+## License
+
+The [netBlocker Source-Available License](https://github.com/prastegar/netblocker/blob/v0.10.0/LICENSE) permits free noncommercial use and redistribution under its terms. AI use is prohibited. Commercial use requires a separate paid written license. The installed `assets/BUILD.txt` includes the full terms. Third-party components keep their own licenses.
+
 ## Compatibility
 
 This is a preview build. Detection depends on firmware and title behavior. Profiles affect console DNS during the active session. Direct IP connections, cached answers and alternate resolvers can bypass filtering. DNS filtering cannot bypass PSN authentication.
