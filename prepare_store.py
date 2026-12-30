@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import struct
 import tempfile
+from tools.title import store_zip
 
 
 OUT = Path("release")
@@ -58,7 +59,8 @@ def check_build(repo, version):
     require(meta["titleId"] == "PPSA48753" and
             meta["contentVersion"] == f"{major+1:02d}.{minor:03d}.{patch:03d}",
             "Media title or version mismatch")
-    return digest
+    archive_hash = store_zip.verify_archive(OUT/store_zip.ARCHIVE, (OUT/ELF).read_bytes(), meta)
+    return digest, archive_hash
 
 
 def catalog_icon():
@@ -125,19 +127,28 @@ def prepare(repo, check=False):
             "Use the same GitHub owner/repository as the signed build")
     version = Path("VERSION").read_text().strip()
     require(OUT.is_dir() and not OUT.is_symlink(), "Missing or unsafe release directory")
-    digest = check_build(repo, version)
+    digest, archive_hash = check_build(repo, version)
     tag = "v" + version
+    listing = store_zip.listing(repo, tag, archive_hash)
+    filename = store_zip.TITLE + '.json'
     if not check:
         files = documents(repo, tag, digest)
+        files[filename] = listing
+        files['release-notes.md'] += f'\nSHA-256 of `{store_zip.ARCHIVE}`\n\n```text\n{archive_hash}\n```\n'
         with tempfile.TemporaryDirectory(dir=OUT) as tmp:
             for name, body in files.items():
                 (Path(tmp) / name).write_text(body, encoding="utf-8")
             for name in files:
                 (Path(tmp) / name).replace(OUT / name)
     verify_notes(tag, digest)
+    require(archive_hash in (OUT/'release-notes.md').read_text(encoding='utf-8'), 'Missing dashboard checksum')
+    require(not (OUT/filename).is_symlink() and (OUT/filename).read_text() == listing,
+            'Stale store record. Run bash tools/release.sh prepare.')
+    print('ProsperoStore record for catalog review', OUT/filename)
+    print('Dashboard SHA-256', archive_hash)
     print("Release consistency checks passed for", repo, tag)
     print("SHA-256", digest)
-    for name in ASSETS:
+    for name in ASSETS + [store_zip.ARCHIVE]:
         print("  ", OUT / name)
     print("Use release/release-notes.md for GitHub and release/listing-request.md for the mirror.")
     print("PLDMGR stable feed after Pages deployment:", PAGES + "payloads.json")

@@ -227,7 +227,17 @@ def inspect_title(reader):
     else:
         print('Unexpected downloadDataSize. The old 64 MiB setting can cause 0x80A40087. '
               'Install the 0.3.3 or newer ELF and check for 256 MiB.')
-    if not reader.marker(folder,meta['titleId']):
+    owned=reader.marker(folder,meta['titleId'])
+    store=False
+    if not owned:
+        marker=reader.small(folder+'/assets/netBlocker-store.txt')
+        if marker==meta['titleId'].encode():
+            print('Store dashboard. Check install.log and update the dashboard and ELF together.')
+            store=True
+        elif marker is not None:
+            print('Damaged store marker. Reinstall the matching store dashboard.')
+            ok=False
+    if not owned and not store:
         print('Ownership marker unavailable. An older manually copied title may block replacement.')
     for sub,required in [('',{'eboot.bin'}),('/sce_module',{'libc.prx'}),
                          ('/sce_sys',{'icon0.png','pic0.dds','pic1.dds','param.json'})]:
@@ -245,6 +255,11 @@ def inspect_title(reader):
             mode = reader.mode(folder+sub, name)
             if mode is None:
                 print(f'Launch permissions unavailable. Check {path} for 0755 in the file manager.')
+            elif store:
+                print(f'{path} has mode {mode:04o}.')
+                if mode & 0o500 != 0o500:
+                    print('Launch permissions missing. Reinstall the matching store dashboard.')
+                    ok=False
             elif mode != 0o755:
                 print(f'{path} has mode {mode:04o}. Expected 0755. Start the new ELF to repair.')
                 ok=False

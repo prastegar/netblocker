@@ -6,6 +6,7 @@
 #include "view.h"
 typedef struct {
     Config cfg;
+    ToolPanel tools;
     AppPage apps;
     RoutePanel routing;
     DiagPage diag;
@@ -23,6 +24,7 @@ typedef struct {
     Status live;
     bool damaged, exit, upper;
     bool retry_dns, continue_dns;
+    unsigned tool_request; // ToolRow plus one, owned by dashboard.c
     int tab,row,col,dialog,action,key,file,nfiles;
     char files[FILES][256];
     char input[SOURCE],message[256];

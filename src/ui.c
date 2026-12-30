@@ -32,6 +32,7 @@ static void add_rule(UI *u,const char *s,bool allow) {
     next.rules[i].allow=allow;
     strcpy(next.rules[i].domain,s);
     if(commit(u,&next)){
+        if(timed_left(s,route_clock())) timed_set(s,0,route_clock());
         u->dialog=NORMAL;
         u->tab=RULES;u->row=(int)i+1;
     }
@@ -97,7 +98,7 @@ void type_char(UI *u,char ch) {
     unsigned cap=u->action==ROUTE_IPV4?16:(u->action==ROUTE_IPV6 || u->action==DNS_ADDRESS)?IP_TEXT:
         (u->action==SET_LABEL || u->action==ROUTE_NAME)?LABEL:(u->action==SET_TITLE || u->action==ROUTE_TITLE)?10:u->action==ADD_URL?SOURCE:NAME;
     if(u->action==SET_TITLE || u->action==ROUTE_TITLE) ch=(char)toupper((unsigned char)ch);
-    if(u->dialog==TYPING && (ch>=33 || (ch==' ' && (u->action==SET_LABEL || u->action==ROUTE_NAME) && n)) && ch<127 && n+1<cap) {
+    if(u->dialog==TYPING && (ch>=33 || (ch==' ' && (u->action==SET_LABEL || u->action==ROUTE_NAME || u->action==SEARCH_LOG) && n)) && ch<127 && n+1<cap) {
         u->input[n]=ch;u->input[n+1]=0;
     }
 }
@@ -315,6 +316,7 @@ static void lookup_input(UI *u,int k) {
         strcpy(u->draft.title,d->title);u->edit_row=0;u->dialog=EDIT_PROFILE;
     } else {
         memset(&u->inspected,0,sizeof u->inspected);
+        u->tools.duration=0;
         strcpy(u->inspected.domain,d->domain);u->col=p->choice==3;u->dialog=INSPECT;
     }
 }
@@ -332,10 +334,17 @@ static void typing(UI *u,int k) {
     }
     if(k==TRIANGLE) u->upper=!u->upper;
     if(k==ACCEPT && pos<50) {
-        char c=(u->action==SET_LABEL || u->action==ROUTE_NAME) && pos==49?' ':keyboard[r][pos%10];
+        bool spaces=u->action==SET_LABEL || u->action==ROUTE_NAME || u->action==SEARCH_LOG;
+        char c=spaces && pos==49?' ':keyboard[r][pos%10];
         type_char(u,u->upper?(char)toupper((unsigned char)c):c);
     }
     if(k==OPTIONS || (k==ACCEPT && pos==51)) {
+        if(u->action==SEARCH_LOG) {
+            if(strlen(u->input)>=NAME) return;
+            strcpy(u->tools.search,u->input);
+            u->dialog=NORMAL;u->row=0;
+            return;
+        }
         if(u->action>=ROUTE_HOST) {route_submit(u);return;}
         if(u->action==SET_LABEL) {
             size_t n=strlen(u->input);
@@ -535,8 +544,33 @@ bool offer_update(UI *u) {
     u->dialog=UPDATE_OFFER;
     return true;
 }
+static void tools_input(UI *u,int k) {
+    ToolPanel *p=&u->tools;
+    if(u->dialog==TOOL_CONFIRM) {
+        if(k==BACK || k==ACCEPT) u->dialog=TOOLS;
+        if(k==ACCEPT) {
+            if(p->cursor==CLEAR_TIMERS) {timed_clear();p->timers=0;notify(u,"Temporary exceptions cleared");}
+            else {u->tool_request=p->cursor+1;u->dialog=TOOL_WORK;}
+        }
+        return;
+    }
+    if(k==BACK) {u->dialog=NORMAL;return;}
+    if(k==UP && p->cursor) p->cursor--;
+    if(k==DOWN && p->cursor+1<TOOL_COUNT) p->cursor++;
+    if(k!=ACCEPT && k!=LEFT && k!=RIGHT) return;
+    if(p->cursor==REFRESH_LISTS || p->cursor==PROFILE_ALERTS) {
+        Config c=u->cfg;
+        if(p->cursor==PROFILE_ALERTS) c.quiet=k==ACCEPT?!c.quiet:k==LEFT;
+        else c.refresh=(c.refresh+(k==LEFT?3:1))%4;
+        commit(u,&c);
+    } else if(k==ACCEPT) {
+        if(p->cursor==CHECK_DNS) u->tool_request=CHECK_DNS+1;
+        else if(p->cursor==CLEAR_TIMERS && !p->timers) notify(u,"No temporary exceptions");
+        else u->dialog=TOOL_CONFIRM;
+    }
+}
 void step(UI *u,int k) {
-    if(k==NONE || u->dialog==WORKING) return;
+    if(k==NONE || u->dialog==WORKING || u->dialog==TOOL_WORK) return;
     u->message_until=0;
     if(u->dialog==UPDATE_OFFER) {
         const UpdateState *v=&u->updates;
@@ -549,6 +583,17 @@ void step(UI *u,int k) {
             if(install) u->request=INSTALL_NEW;
         }
         return;
+    }
+    if(u->dialog==TOOLS || u->dialog==TOOL_CONFIRM) {tools_input(u,k);return;}
+    if(u->dialog==NORMAL && ((u->tab==HOME && k==SQUARE) || (u->tab==LISTS && k==OPTIONS))) {
+        u->dialog=TOOLS;u->tools.cursor=u->tab==LISTS?REFRESH_LISTS:CHECK_DNS;return;
+    }
+    if(u->dialog==NORMAL && u->tab==LOG) {
+        if(k==SQUARE) {
+            type_start(u,SEARCH_LOG);strcpy(u->input,u->tools.search);return;
+        }
+        if(k==TRIANGLE) {u->tools.suggestions=!u->tools.suggestions;u->row=0;return;}
+        if(k==LEFT && *u->tools.search) {u->tools.search[0]=0;u->row=0;return;}
     }
     if(u->dialog==APP_PICKER) {app_input(u,k);return;}
     if(u->dialog==NORMAL && u->tab==PROFILES && k==OPTIONS) {browse(u,NEW_PROFILE);return;}
@@ -604,11 +649,11 @@ void step(UI *u,int k) {
         case 0:u->offered[0]=0;u->request=CHECK_NOW;break;
         case 1:
             if(v->managed) u->request=AUTO_INSTALL;
-            else notify(u,"Use your loader to update this copy.");
+            else notify(u,"Update the loader ELF and any store dashboard together.");
             break;
         case 2:
             if(v->managed && v->available) u->dialog=CONFIRM_NEW;
-            else notify(u,v->managed?"Check for updates first":"Start the managed ELF to install updates");
+            else notify(u,v->managed?"Check for updates first":"Update the loader ELF and any store dashboard together.");
             break;
         case 3:
             if(v->managed && v->backup) u->dialog=CONFIRM_OLD;
@@ -626,7 +671,22 @@ void step(UI *u,int k) {
         return;
     }
     if(u->dialog==INSPECT) {
-        if(k==LEFT || k==RIGHT) u->col=!u->col;
+        if(k==LEFT || k==RIGHT) u->col=(u->col+(k==RIGHT?1:2))%3;
+        if(k==TRIANGLE) {
+            u->tools.duration=u->col==2?(u->tools.duration+1)%(u->tools.remaining?4:3):0;
+            u->col=2;
+        }
+        if(k==ACCEPT && u->col==2) {
+            static const unsigned duration[]={5,15,30,0};
+            unsigned minutes=duration[u->tools.duration];
+            if(minutes && u->cfg.mode!=FILTER) {notify(u,"Temporary access requires Filter mode");return;}
+            if(!timed_set(u->inspected.domain,minutes,route_clock())) {
+                notify(u,"Check the name or clear old timers in Network tools");return;
+            }
+            u->dialog=NORMAL;u->col=0;
+            notify(u,minutes?"Temporary access saved for this host. Profile restrictions still apply.":"Temporary access ended");
+            return;
+        }
         if(k==ACCEPT) {
             char d[NAME];strcpy(d,u->inspected.domain);
             if(normalize(d)) add_rule(u,d,u->col==1);
@@ -716,15 +776,64 @@ void step(UI *u,int k) {
             start_import(u,l->source,l->remote,u->row-1);
         }
     } else if(u->tab==LOG && k==ACCEPT && u->live.used) {
-        u->inspected=u->live.events[u->row];u->dialog=INSPECT;u->col=0;
+        u->inspected=u->live.events[u->row];u->dialog=INSPECT;
+        u->tools.duration=0;u->col=u->tools.suggestions?2:0;
     }
 }
 
+static bool contains_case(const char *text,const char *term) {
+    size_t n=strlen(term);
+    if(!n) return true;
+    for(;*text;text++) if(!strncasecmp(text,term,n)) return true;
+    return false;
+}
+static void filter_log(const UI *u,Status *out,const Status *raw) {
+    const ToolPanel *t=&u->tools;
+    *out=*raw;
+    out->used=0;
+    for(unsigned i=0;i<raw->used;i++) {
+        const Event *e=raw->events+i;
+        if(!contains_case(e->domain,t->search) && !contains_case(e->game,t->search) &&
+           !contains_case(game_label(&u->cfg,e->game),t->search)) continue;
+        if(!t->suggestions) {out->events[out->used++]=*e;continue;}
+        // Group by exact host and observed title. Never suggest relaxing
+        // lockdown, update protection or an explicit profile restriction.
+        if(!*e->game || (e->reason!=IMPORTED && e->reason!=PERSONAL &&
+                          e->reason!=METRICS && e->reason!=NETWORK)) continue;
+        unsigned j=0;
+        for(;j<out->used;j++) if(!strcmp(e->game,out->events[j].game) &&
+                                    !strcmp(e->domain,out->events[j].domain)) break;
+        if(j==out->used) {out->events[j]=*e;out->events[j].hits=0;out->used++;}
+        out->events[j].hits++;
+    }
+    if(t->suggestions) {
+        unsigned n=0;
+        for(unsigned i=0;i<out->used;i++) if(out->events[i].hits>=3) {
+            Event item=out->events[i];
+            unsigned j=n++;
+            while(j && out->events[j-1].hits<item.hits) {
+                out->events[j]=out->events[j-1];j--;
+            }
+            out->events[j]=item;
+        }
+        out->used=n;
+    }
+}
 bool refresh_activity(UI *u,const Status *latest) {
+    Status filtered;
+    bool filtering=u->tab==LOG && (*u->tools.search || u->tools.suggestions);
+    if(filtering) {filter_log(u,&filtered,latest);latest=&filtered;}
     if(!memcmp(&u->live,latest,sizeof *latest)) return false;
     // Keep an inspected lookup selected as newer records arrive.
     if(u->tab==LOG) {
-        if(u->row>0 && u->live.used && latest->count>u->live.count) {
+        if(filtering && u->row>0 && (unsigned)u->row<u->live.used) {
+            const Event *old=&u->live.events[u->row];
+            for(unsigned i=0;i<latest->used;i++) {
+                const Event *e=&latest->events[i];
+                if((u->tools.suggestions || e->when==old->when) &&
+                   !strcmp(e->domain,old->domain) && !strcmp(e->game,old->game)) {u->row=(int)i;break;}
+            }
+        } else if(!filtering && u->row>0 && u->live.used && latest->count>u->live.count) {
             unsigned delta=latest->count-u->live.count;
             u->row+=delta<RECENT?(int)delta:RECENT;
         }

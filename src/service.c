@@ -1,6 +1,7 @@
 // Each outstanding query has its own connected UDP socket. The DNS listener
 // never waits on the upstream, including while an upstream is unresponsive.
 #include "dashboard.h"
+#include "history.h"
 #include "diagnostics.h"
 #include "routing.h"
 #include "platform.h"
@@ -32,6 +33,7 @@
 
 typedef struct {
     int listener, reason;
+    bool temporary;
     uint32_t ticket;
     char game[TITLE];
     DiagRow diagnostic;
@@ -128,7 +130,7 @@ static void account_focus(int64_t now) {
     // Ignore long gaps such as sleep or a stalled service.
     if(i==MAX_PROFILES || elapsed<=0 || elapsed>1000) return;
     fraction[i]+=(unsigned)elapsed;
-    stats.games[i].seconds+=fraction[i]/1000;
+    if(stats.games[i].seconds<UINT32_MAX) stats.games[i].seconds+=fraction[i]/1000;
     fraction[i]%=1000;
 }
 static void record(Job *j,int reason) {
@@ -138,7 +140,9 @@ static void record(Job *j,int reason) {
     strcpy(e->domain,j->name);
     e->type=j->type; e->reason=(uint16_t)reason; e->when=(uint32_t)time(NULL);
     unsigned index=game_index(j->game);
-    if(index<MAX_PROFILES) {
+    e->hits=1;e->temporary=j->temporary && reason==EXCEPTION;
+    strcpy(e->game,index<MAX_PROFILES?j->game:"");
+    if(index<MAX_PROFILES && stats.games[index].queries<UINT32_MAX) {
         GameTotals *g=&stats.games[index];
         g->queries++;
         if(reason==ROUTED) g->routed++;
@@ -202,9 +206,11 @@ static void receive_query(int fd) {
         strcpy(d->domain,j->name);
         strcpy(d->title,stats.foreground);
     }
+    j->temporary=false;
     if(!policy) {local(j,FAILED);return;}
     j->reason=explain_decision(policy,j->name,stats.session,j->ticket?j->diagnostic.source:NULL);
     if(j->reason>=PERSONAL){local(j,j->reason);return;}
+    j->temporary=j->reason==EXCEPTION && timed_left(j->name,millis());
     if(redirect_query(j)) return;
     if(i==SLOTS){local(j,FAILED);return;}
     int up=resolver_socket(&policy->cfg);
@@ -230,6 +236,10 @@ static void upstream(int i) {
                 j->diagnostic.result=(buf[2]&2)?DIAG_TRUNCATED:(buf[3]&15)?DIAG_DNS_RCODE:
                     !u16(buf+6)?DIAG_EMPTY_ANSWER:DIAG_ANSWER;
             }
+            if(j->reason==EXCEPTION && policy) {
+                int current=explain_decision(policy,j->name,stats.session,j->ticket?j->diagnostic.source:NULL);
+                if(current>=PERSONAL) {local(j,current);end_job(i);return;}
+            }
             reply(j,buf,(size_t)n,(buf[3]&15)==2?FAILED:j->reason);
             end_job(i);return;
         }
@@ -247,6 +257,16 @@ static void select_session(bool changed) {
     unsigned active=session_for(c,stats.foreground,now);
     bool manual=active && active==c->manual && c->expires>now && c->expires-now<=SESSION_SECONDS;
     if(!changed && active==stats.session && manual==!!stats.manual) return;
+#if defined(NB_BUNDLE) || defined(NB_FOCUS_FIXTURE)
+    static char announced[TITLE];
+    const char *id=active && !manual?c->profiles[active-1].title:"";
+    if(*id && strcmp(announced,id) && !c->quiet) {
+        char notice[128];
+        snprintf(notice,sizeof notice,"Profile active: %s (%s)",c->profiles[active-1].name,id);
+        platform_notice(notice);
+    }
+    strcpy(announced,id);
+#endif
     stats.session=active;
     stats.manual=manual;
     snprintf(stats.label,sizeof stats.label,"%s",active?c->profiles[active-1].name:"");
@@ -272,7 +292,8 @@ static void reload(void) {
     }
     Policy *next=compile_policy(&candidate);
     if(!next){stats.errors=1;return;}
-    remap_games(&candidate);
+    if(policy) remap_games(&candidate);
+    else history_load(&candidate,&stats);
     observe=false;
     for(unsigned i=0;i<candidate.np;i++) if(candidate.profiles[i].title[0]) observe=true;
     release_policy(policy);
@@ -409,7 +430,10 @@ int main(void) {
 #ifdef NB_BUNDLE
     // Offline bootstrap must not depend on network, DNS, curl or threads.
     install_status("Checking the embedded Media title.");
-    if(install_app()) platform_notice("Media files verified. Allow ShadowMountPlus to scan PPSA48753.");
+    if(install_app()) platform_notice(store_dashboard()?
+        "Store dashboard verified. Keep the ELF and dashboard on the same release.":
+        "Media files verified. Allow ShadowMountPlus to scan PPSA48753.");
+    else if(store_dashboard()) platform_notice("Check store dashboard and ELF versions. See install.log.");
     else platform_notice("Media install failed. Check /data/netBlocker/install.log");
     nb_status_file(ROOT "/service.log","netBlocker " NB_VERSION "\nStarting the service.\n");
 #endif
@@ -474,6 +498,7 @@ int main(void) {
         account_focus(now);
         focus_tick(&stats,now,observe || diag_watches(now) || (policy && policy->cfg.mode==FILTER && routing_watches(&policy->cfg.routes)));
         select_session(false);
+        history_checkpoint(policy?&policy->cfg:NULL,&stats,now,false);
         report_services(ui_error,ui_stage,now);
         if(dashboard && now>=next_status) {
             dashboard_publish(&stats);
@@ -502,6 +527,7 @@ int main(void) {
 #endif
     if(dashboard) dashboard_stop();
     for(int i=0;i<BASE+SLOTS;i++) if(fds[i].fd>=0) close(fds[i].fd);
+    history_checkpoint(policy?&policy->cfg:NULL,&stats,millis(),true);
     focus_stop();
     release_policy(policy);
     net_stop();

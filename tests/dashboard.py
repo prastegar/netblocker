@@ -33,7 +33,7 @@ def frame(s,key=0):
         return -1 if kind==7 else 0
     assert kind==4 and 4<=size<=1024*1024
     payload=read(s,size)
-    assert payload[:4]==b'\0\0\0\6'
+    assert payload[:4]==b'\0\0\0\7'
     return size
 def dns(domain,ipv6=False):
     q=struct.pack('!HHHHHH',2359,256,1,0,0,0)+b''.join(bytes([len(x)])+x.encode() for x in domain.split('.'))+b'\0\0\1\0\1'

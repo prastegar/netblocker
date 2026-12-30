@@ -45,5 +45,6 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
         proc=subprocess.run([build/'fetch','https://lists.example.org/good'],cwd=temp,
                             env={**env,'NB_CANCEL':'1'},capture_output=True,timeout=4)
         assert proc.returncode==1 and b'callback' in proc.stderr.lower(),proc
+        subprocess.run([build/'intelligence'],cwd=temp,env=env,check=True,timeout=20)
         srv.shutdown();thread.join()
 print("PASS  HTTPS transfer, hostname verification, cancellation, redirect and HTML rejection")

@@ -54,6 +54,15 @@ with tempfile.TemporaryDirectory() as root:
         return {p:p.read_bytes() for p in Path(root).rglob('*') if p.is_file()}
     before=snapshot()
     assert diagnose(f) and snapshot()==before
+    (t/'.netblocker-owner').unlink()
+    (t/'assets').mkdir()
+    marker=t/'assets/netBlocker-store.txt'
+    marker.write_bytes(b'PPSA48753')
+    before=snapshot()
+    assert diagnose(f) and snapshot()==before
+    marker.write_bytes(b'broken')
+    assert not diagnose(f)
+    marker.write_bytes(b'PPSA48753')
     (t/'eboot.bin').unlink()
     assert not diagnose(f)
     print('PASS read-only diagnosis distinguishes absent, complete and incomplete titles')

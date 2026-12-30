@@ -1,0 +1,84 @@
+netBlocker Source-Available License 1.0
+Noncommercial use only. No AI use.
+
+Copyright (c) 2026 netBlocker contributors
+Project: https://github.com/prastegar/netblocker
+
+1. Scope
+
+"Work" means the original netBlocker code, documentation and artwork
+distributed under this license, in source or compiled form, including
+those materials as incorporated in modified versions. Each copyright
+holder grants rights only to the material they have authority to license.
+
+Third-party components, including fonts, libraries and runtime files,
+remain under their respective licenses. This license does not change
+the rights or obligations that apply to those components.
+
+2. Noncommercial permission
+
+Subject to all the conditions below, you may use, study, copy, build,
+modify and distribute the Work worldwide, free of charge, for
+noncommercial purposes only. This includes personal use, learning,
+community development and free noncommercial mirrors of releases.
+You may share source code or binaries, with or without modifications.
+
+3. Commercial use requires a separate paid license
+
+Commercial use means use for commercial advantage, business operations
+or monetary compensation. It includes internal use in a business,
+resale, paid installation or support involving the Work, bundling with
+a product for sale, and using the Work to offer a commercial service.
+Making a download free does not make a commercial activity noncommercial.
+
+Before any commercial use, you must obtain a separate paid written
+license from the relevant rights holders or their authorized agent.
+Contact the maintainer at https://github.com/prastegar/netblocker
+to discuss terms. A request or a donation grants no commercial rights.
+
+4. No artificial intelligence or machine learning use
+
+You may not use the Work, in whole or in part, as input, context,
+training material, tools or resources for an artificial intelligence
+or machine learning system. You may not knowingly supply it to others
+for these purposes. This restriction applies to commercial and
+noncommercial projects, research, and local or hosted systems.
+
+Prohibited uses include collecting the Work for AI datasets, training,
+fine-tuning, distillation, testing, evaluation, benchmarking, generating
+embeddings, retrieval for AI systems and inference. For example, you
+may not give the Work to a chatbot, coding assistant or AI agent, or
+enable one to access it for code review, generation or modification.
+
+The rights holders expressly reserve rights in text and data mining
+for these purposes to the extent permitted by law. Paying for commercial
+use does not grant permission for AI use.
+
+5. Sharing copies
+
+Keep this license and the applicable copyright and third-party notices
+with every copy you distribute. Including them in the binary so that
+recipients can access them after installation is sufficient for binary
+copies, subject to any separate third-party requirements.
+
+Clearly identify modified versions, summarize your changes and do not
+present them as official releases. Distribute the Work, including your
+modifications to it, under these same terms. Every recipient receives
+permission directly from the relevant rights holders. This license
+grants no trademark rights or endorsement.
+
+6. Limits and termination
+
+All rights not expressly granted are reserved. Nothing in this license
+limits rights you have independently under applicable law, including
+exceptions and limitations to copyright. Your permissions under this
+license end automatically if you breach its conditions. This does not
+terminate the rights of recipients who comply with this license.
+
+7. Warranty and liability
+
+To the extent permitted by law, the Work is provided "as is", without
+any express or implied warranty, including warranties of merchantability,
+fitness for a particular purpose and noninfringement. To the extent
+permitted by law, the authors and rights holders are not liable for
+claims, damages or other liability arising from the Work or its use.

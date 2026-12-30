@@ -12,6 +12,7 @@ import subprocess as sp
 import sys
 import tempfile
 import threading
+import zipfile
 
 sys.path.insert(0,str(Path('tools/title').resolve()))
 import package as pkg
@@ -147,6 +148,11 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
         return stat.S_IMODE(p.stat().st_mode)
     run('install',mask=0o022)
     files=pkg.paired_files(work,rev)
+    terms=Path('LICENSE').read_bytes()
+    assert terms.strip() and (target/'assets/BUILD.txt').read_bytes().endswith(b'\n'+terms)
+    assert files['assets/Inter-OFL.txt']==Path('fonts/OFL.txt').read_bytes()
+    assert files['assets/native-LICENSE']==(t/'LICENSE').read_bytes()
+    assert files['assets/native-NOTICES.md']==(t/'THIRD_PARTY_NOTICES.md').read_bytes()
     assert files['assets/PS-Game-State-Lib-LICENSE.txt']==b'simulated detector notice'
     assert files['assets/PS-Game-State-Lib.txt'].strip().endswith(b'/'+b'b'*40)
     for name,content in files.items():
@@ -173,7 +179,7 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
     installed=target/'sce_sys/param.json'
     inbox=root/'import'/'example.txt'
     inbox.write_bytes(b'example.org\n')
-    for version,size in [('01.003.001',64),('01.003.003',256),('01.004.000',256),('01.004.001',256),('01.004.002',256),('01.005.000',256),('01.006.000',256),('01.007.000',256),('01.007.001',256),('01.008.000',256),('01.009.000',256)]:
+    for version,size in [('01.003.001',64),('01.003.003',256),('01.004.000',256),('01.004.001',256),('01.004.002',256),('01.005.000',256),('01.006.000',256),('01.007.000',256),('01.007.001',256),('01.008.000',256),('01.009.000',256),('01.010.000',256)]:
         old_meta={**expected,'downloadDataSize':size,'contentVersion':version}
         installed.write_text(json.dumps(old_meta))
         boot.write_bytes(b'previous managed dashboard')
@@ -235,6 +241,33 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
     assert boot.read_bytes()==title
     assert policy.read_bytes()==b'keep settings' and (root/'cache/list').read_bytes()==b'keep list'
     print('PASS offline install, no-op relaunch, repair, interrupted swap recovery, foreign file and symlink protection')
+    target.rename(work/'unmanaged-title')
+    with zipfile.ZipFile(out/pkg.store_zip.ARCHIVE) as archive:
+        archive.extractall(target.parent)
+        for entry in archive.infolist():
+            (target.parent/entry.filename).chmod(stat.S_IMODE(entry.external_attr >> 16))
+    marker=target/pkg.store_zip.MARKER
+    assert {str(p.relative_to(target)): p.read_bytes() for p in target.rglob('*') if p.is_file()} == {
+        **files, pkg.store_zip.MARKER: pkg.TITLE.encode()}
+    verify_modes()
+    inode=boot.stat().st_ino
+    run('install')
+    assert 'Store dashboard verified' in (root/'install.log').read_text()
+    assert boot.stat().st_ino==inode and not (target/'.netblocker-owner').exists()
+    boot.write_bytes(b'other build')
+    run('install',fail=True)
+    assert boot.read_bytes()==b'other build' and 'Store dashboard mismatch' in (root/'install.log').read_text()
+    boot.write_bytes(title)
+    boot.chmod(0o644)
+    run('install',fail=True)
+    assert mode(boot)==0o644
+    boot.chmod(0o755)
+    marker.write_bytes(b'corrupt')
+    run('install',fail=True)
+    assert marker.read_bytes()==b'corrupt'
+    marker.write_bytes(pkg.TITLE.encode())
+    run('install')
+    print('PASS paired store ZIP, permissions and read-only validation of incorrect builds and markers')
     key=pkg.channel()[1]
     major,minor,patch=pkg.version_numbers(pkg.VERSION)
     version=f'{major}.{minor+1}.0'
@@ -249,6 +282,23 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
         assert 'managed=0' in run('ci') and not live.exists()
         live.write_bytes(original)
         live.chmod(0o755)
+        before=len(requests)
+        pref=root/'auto-install'
+        pref.write_bytes(b'1')
+        result=run('scair')
+        assert all(field in result for field in ('managed=0','available=1','automatic=0','pending=0')),result
+        assert live.read_bytes()==original and pref.read_bytes()==b'1'
+        assert '/netBlocker.elf' not in requests[before:] and not (root/'previous.bin').exists()
+        assert boot.stat().st_ino==inode and policy.read_bytes()==b'keep settings'
+        marker.unlink()
+        run('install',fail=True)
+        assert 'managed=0' in run('sai') and live.read_bytes()==original
+        assert pref.read_bytes()==b'1' and '/netBlocker.elf' not in requests[before:]
+        marker.write_bytes(pkg.TITLE.encode())
+        pref.unlink()
+        target.rename(work/'store-title')
+        run('install')
+        print('PASS store update alerts with install, rollback and preference writes disabled')
         before=len(requests)
         # The legacy auto-check preference must never grant install consent.
         (root/'auto-check').write_bytes(b'1')

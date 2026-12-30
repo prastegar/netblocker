@@ -11,6 +11,7 @@ typedef struct {
 void updates_init(int64_t now);
 void updates_tick(int64_t now,bool allow_check);
 void updates_request(enum UpdateAction action);
+bool updates_restore_preference(bool);
 bool updates_refresh(UpdateState *view);
 void updates_stop(void);
 #endif

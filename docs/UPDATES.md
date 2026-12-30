@@ -1,8 +1,12 @@
 # Signed app updates
 
+## Store installations
+
+With a [store dashboard](INSTALL.md#store-dashboard), a signed service can still announce stable releases. Replace the store dashboard and loader ELF as a pair, including for a rollback. A missing or unrecognized dashboard ownership marker also prevents in-app replacement. The previous automatic install preference is preserved. Check it when returning to an ELF-only setup.
+
 ## Using the controller
 
-Open **Overview → Options** and highlight **Automatic updates**. Press **✕** to turn it on or off. Your choice is saved on the console. This setting only affects netBlocker.
+For a managed ELF installation, open **Overview → Options** and highlight **Automatic updates**. Press **✕** to turn it on or off. Your choice is saved on the console. This setting only affects netBlocker.
 
 ![Automatic updates turned off](updates.png)
 
@@ -42,15 +46,16 @@ bash tools/release.sh check
 
 The first channel build creates a private Ed25519 key in `~/Library/Application Support/netBlocker/` with mode 0600. Keep an encrypted backup. Keep this file private and out of the repository and release assets. Losing it requires a manual installation to establish trust in a new key. Check the printed key creation message if you move to another Mac. The public verification key is embedded in the ELF.
 
-Before subsequent releases, increase the three numeric components in `VERSION` as appropriate and match the native content version in `native/sce_sys/param.json`. For example, 0.10.0 maps to 01.010.000. The first field uses the major number plus one. Test the final file on hardware.
+Before subsequent releases, increase the three numeric components in `VERSION` as appropriate and match the native content version in `native/sce_sys/param.json`. For example, 0.10.1 maps to 01.010.001. The first field uses the major number plus one. Test the final file on hardware.
 
-Publish these three assets on the same public GitHub release. Mark stable builds Latest. See [the publishing guide](../RELEASING.md) for the draft helper, pre-releases and automatic PLDMGR catalogs on GitHub Pages.
+Publish these four assets on the same public GitHub release. Mark stable builds Latest. See [the publishing guide](../RELEASING.md) for the draft helper, pre-releases and automatic PLDMGR catalogs on GitHub Pages.
 
 | Release asset | Use |
 | --- | --- |
-| `netBlocker.elf` | The only file users copy to the PS5. |
+| `netBlocker.elf` | Standalone installer and service for either installation method. |
 | `netBlocker.update` | The 128-byte signed record the app reads to check and verify upgrades. |
 | `netBlocker.elf.sha256` | Checks manual transfers and lets the catalog workflow verify the published ELF. |
+| `PPSA48753.zip` | Store dashboard paired with the ELF. Its SHA-256 is embedded in the signed build. |
 
 Use a trusted source for the initial download. Anyone with the released binaries can recover the local dashboard pairing token. It checks matching builds and does not provide a security boundary against other software on the console.
 

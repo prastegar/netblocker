@@ -73,6 +73,12 @@ static bool valid_image(const Receipt *r,unsigned char *data,size_t size) {
     memcpy(slot,r->bytes,RECORD);
     return ok;
 }
+static void external_mode(UpdateState *v) {
+    v->managed=v->automatic=v->backup=false;
+    v->previous[0]=0;
+    snprintf(v->status,sizeof v->status,"%s",store_dashboard()?
+        "Update the store dashboard and ELF together.":"Check the dashboard installation before updating.");
+}
 static bool matches_live(const Receipt *r) {
     size_t size=field(r,24);
     unsigned char *data=malloc(size);
@@ -165,9 +171,17 @@ static const char *check_release(Channel *ch) {
     label(v->latest,&ch->candidate);
     if(version(&ch->candidate)<=version(&ch->current)) return "No newer signed release.";
     v->available=true;
+    if(!managed_dashboard()) {
+        external_mode(v);
+        return store_dashboard()?"Update the store dashboard and ELF together.":"Check the dashboard installation before updating.";
+    }
     return v->managed?"A verified release is available.":"Replace your loader copy manually to upgrade.";
 }
 static const char *install_release(Channel *ch,bool restore) {
+    if(!managed_dashboard()) {
+        external_mode(&ch->view);
+        return "Dashboard managed externally or unavailable. ELF unchanged.";
+    }
     const Receipt *r=restore?&ch->previous:&ch->candidate;
     if(!authentic(r) || (restore?version(r)>=version(&ch->current):version(r)<=version(&ch->current)))
         return "Unverified or unexpected version.";
@@ -182,7 +196,8 @@ static const char *install_release(Channel *ch,bool restore) {
     if(ok) {
         // Re-check the installed file after the transfer. Never update a
         // different build, even one signed by the same publisher.
-        ok=(restore?matches_live(&ch->current):save_previous(&ch->current)) &&
+        ok=managed_dashboard() && (restore?matches_live(&ch->current):save_previous(&ch->current)) &&
+            managed_dashboard() &&
             replace(LIVE,LIVE ".tmp",elf,n,0755);
         result="Cannot save. Check the installed ELF and free space.";
     }
@@ -221,6 +236,7 @@ void updates_init(int64_t now) {
     label(current,&state.current);
     if(strcmp(current,NB_VERSION)) {message("Build version mismatch. Updates disabled.");return;}
     state.view.enabled=true;
+    if(!managed_dashboard()) {external_mode(&state.view);return;}
     state.view.managed=matches_live(&state.current);
     state.view.backup=state.view.managed && load_previous(&state);
     char opt;
@@ -236,9 +252,13 @@ static bool set_automatic(bool enabled) {
     state.view.automatic=enabled;
     return true;
 }
+bool updates_restore_preference(bool value) {
+    return state.view.managed && managed_dashboard() && !started && !state.view.pending && set_automatic(value);
+}
 void updates_request(enum UpdateAction action) {
     UpdateState *v=&state.view;
     if(!v->enabled || started || v->pending || action==UPDATE_IDLE) return;
+    if(!managed_dashboard()) external_mode(v);
     if(action==AUTO_INSTALL) {
         if(!v->managed || !set_automatic(!v->automatic)) return;
         if(!v->automatic) {
@@ -278,6 +298,7 @@ static void completed(int64_t now) {
     } else if(task==CHECK_NOW && v->available && strcmp(announced,v->latest)) {
         strcpy(announced,v->latest);
         snprintf(text,sizeof text,"%s available. %s",v->latest,
+            store_dashboard()?"Update the store dashboard and ELF together.":
             !v->managed?"Update through your loader.":
             v->automatic?"Automatic install failed. Open Overview > Options.":
             "Open netBlocker to update now or later.");

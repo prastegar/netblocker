@@ -74,8 +74,8 @@ def registration(info):
         print('WARNING  Another content ID is registered. Check for a duplicate before changing files.')
     elif info.get('version') in ('01.003.000', '01.003.001', '01.003.002'):
         print('This registration predates the 256 MiB fix. Compare install.log and rescan if the installed version is newer.')
-    elif info.get('version') in ('01.003.003','01.004.000','01.004.001','01.004.002','01.005.000','01.006.000','01.007.000','01.007.001'):
-        print('This registration uses the old dashboard. For netBlocker 0.10.0 check for 01.010.000 after a rescan.')
+    elif info.get('version') in ('01.003.003','01.004.000','01.004.001','01.004.002','01.005.000','01.006.000','01.007.000','01.007.001','01.008.000','01.009.000','01.010.000'):
+        print('This registration uses the old dashboard. For netBlocker 0.10.1 check for 01.010.001 after a rescan.')
     if info.get('source_available') is False or info.get('installed') is False:
         print('WARNING  ShadowMountPlus reports a missing source or installation.')
     path = info.get('path')

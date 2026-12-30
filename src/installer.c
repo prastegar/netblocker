@@ -22,11 +22,17 @@
 #define BACKUP ROOT "/title.old"
 #define MARKER ".netblocker-owner"
 #define CAP 384
+#define STORE_FILE "assets/netBlocker-store.txt"
 static const char *folders[]={"assets","sce_module","sce_sys",NULL};
 
 static bool join(char *out,const char *base,const char *rel) {
     int n=snprintf(out,CAP,"%s/%s",base,rel);
     return n>0 && n<CAP;
+}
+// Even a damaged or unreadable store marker must prevent automatic swaps.
+bool store_dashboard(void) {
+    char dir[CAP],file[CAP];
+    return !join(dir,LIBRARY,nb_title) || !join(file,dir,STORE_FILE) || !nb_absent(file);
 }
 static bool owned(const char *dir) {
     char path[CAP],id[TITLE];
@@ -74,6 +80,10 @@ static bool managed(const char *dir) {
     for(int i=0;folders[i];i++) if(!inspect(dir,folders[i],false)) return false;
     return true;
 }
+bool managed_dashboard(void) {
+    char dir[CAP];
+    return join(dir,LIBRARY,nb_title) && !store_dashboard() && managed(dir);
+}
 static bool clear_scratch(const char *dir) {
     if(nb_absent(dir)) return true;
     if(!nb_dir(dir)) return false;
@@ -100,14 +110,23 @@ static bool has_mode(const char *path,mode_t mode,bool directory) {
     return !lstat(path,&s) && (directory?S_ISDIR(s.st_mode):S_ISREG(s.st_mode)) &&
            (s.st_mode&07777)==mode;
 }
-static bool complete(const char *dir) {
+// A store may apply its own modes. Require usable directories and launch
+// permissions but never chmod, repair or remove anything in a store title.
+static bool usable(const char *path,mode_t mode,bool directory,bool store) {
+    if(!store) return has_mode(path,mode,directory);
+    struct stat s;
+    mode_t needed=mode&0500;
+    return !lstat(path,&s) && (directory?S_ISDIR(s.st_mode):S_ISREG(s.st_mode)) &&
+           (s.st_mode&needed)==needed;
+}
+static bool complete(const char *dir,bool store) {
     char path[CAP];
-    if(!has_mode(dir,0755,true)) return false;
+    if(!usable(dir,0755,true,store)) return false;
     for(int i=0;folders[i];i++)
-        if(!join(path,dir,folders[i]) || !has_mode(path,0755,true)) return false;
+        if(!join(path,dir,folders[i]) || !usable(path,0755,true,store)) return false;
     for(size_t i=0;i<nb_count;i++) {
         const Asset *a=&nb_assets[i];
-        if(!join(path,dir,a->path) || !has_mode(path,asset_mode(a->path),false) ||
+        if(!join(path,dir,a->path) || !usable(path,asset_mode(a->path),false,store) ||
            !nb_matches(path,a->size,a->sha256)) return false;
     }
     return true;
@@ -226,6 +245,19 @@ bool install_app(void) {
     if(!nb_dir(ROOT) || !join(dest,LIBRARY,nb_title))
         return report_error("Cannot access the homebrew folder. Check permissions.");
     if(!nb_dir(LIBRARY) && !create_folder(LIBRARY)) return false;
+    if(store_dashboard()) {
+        char file[CAP],id[TITLE];
+        size_t len=strlen(nb_title);
+        if(!nb_dir(dest) || !join(file,dest,"assets") || !nb_dir(file) ||
+           !join(file,dest,MARKER) || !nb_absent(file) ||
+           !join(file,dest,STORE_FILE) || len>=sizeof id || !nb_read(file,id,len) ||
+           memcmp(id,nb_title,len) || !complete(dest,true))
+            return report_error("Store dashboard mismatch. Install the dashboard and ELF from the same release. Store files unchanged.");
+        char info[384];
+        snprintf(info,sizeof info,"Store dashboard verified. Update both files together.\n%s\n%s",nb_media_info,nb_store_digest);
+        install_status(info);
+        return true;
+    }
     // Recover an interrupted swap before considering the current version.
     if(nb_absent(dest) && !nb_absent(BACKUP) &&
        (!managed(BACKUP) || !move_title(BACKUP,dest)))
@@ -234,10 +266,12 @@ bool install_app(void) {
     if(exists && !managed(dest))
         return report_error("Unrecognized title or extra files. Back up and inspect the title folder.");
     if(!clear_scratch(STAGE)) return report_error("Cannot clear title.new. Inspect its contents.");
-    if(!exists || !complete(dest)) {
+    if(!exists || !complete(dest,false)) {
         if(!unpack()) return false;
         install_status("Moving the verified title into the homebrew folder.");
         if(!clear_scratch(BACKUP)) return report_error("Cannot clear title.old. Inspect its contents.");
+        if(store_dashboard() || (exists && !managed(dest)) || (!exists && !nb_absent(dest)))
+            return report_error("Dashboard changed during install. Stop the loader and check the title.");
         if(exists && !move_title(dest,BACKUP)) return report_error("Cannot move the installed title. Close the app and check permissions.");
         if(!move_title(STAGE,dest)) {
             int cause=errno;

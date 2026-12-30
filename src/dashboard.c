@@ -1,6 +1,7 @@
 // This worker owns the UI and writes policy. A separate update worker
 // handles release transfers while DNS continues polling.
 #include "dashboard.h"
+#include "maintenance.h"
 #include "routing.h"
 #include "catalog.h"
 #include "state_export.h"
@@ -112,7 +113,9 @@ static void session(int fd) {
         // Do not deliver a button intended for a just-dismissed dialog to
         // the controls underneath it.
         if(key && !(recovery_visible && ui.dialog!=DNS_RECOVERY)) {
+            bool was_log=ui.tab==LOG;
             step(&ui,key);
+            if(was_log || ui.tab==LOG) refresh();
             changed=true;
             if(ui.retry_dns) {dns_retry_now();ui.retry_dns=false;}
         }
@@ -123,6 +126,7 @@ static void session(int fd) {
             updates_refresh(&ui.updates);
         }
 #endif
+        if(ui.dialog!=TOOL_WORK && maintenance_tick(&ui,monotonic_ms(),time(NULL))) changed=true;
         // Offer only on an idle input frame, after processing recovery and dialogs.
         if(!key && offer_update(&ui)) changed=true;
         if(catalog_tick(&ui)) changed=true;
@@ -139,6 +143,13 @@ static void session(int fd) {
         }
         if(!respond(&io,id,changed) || ui.exit || ++id==0) return;
         changed=false;
+        if(ui.dialog==TOOL_WORK) {
+            maintenance_tick(&ui,monotonic_ms(),time(NULL));
+            ui.dialog=TOOLS;
+            ui.now=(unsigned)monotonic_ms()-start;
+            ui.message_until=ui.now+4200;
+            changed=true;
+        }
         if(ui.ready) {
             ui.ready=false;
             char err[200]={0};
@@ -163,6 +174,7 @@ static void *serve(void *unused) {
         // The dashboard socket can be idle for the entire game session.
         updates_tick(monotonic_ms(),true);
 #endif
+        maintenance_tick(NULL,monotonic_ms(),time(NULL));
         int rc=poll(&p,1,200);
         if(rc<0) {
             if(errno==EINTR) continue;
@@ -241,6 +253,7 @@ void dashboard_stop(void) {
     if(client_fd>=0) shutdown(client_fd,SHUT_RDWR);
     pthread_mutex_unlock(&client_lock);
     pthread_join(worker,NULL);
+    maintenance_stop();
     catalog_stop();
 #ifdef NB_BUNDLE
     updates_stop();

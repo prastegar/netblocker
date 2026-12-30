@@ -1,9 +1,10 @@
 CC ?= cc
+HOST_CC ?= cc
 VERSION := $(shell cat VERSION)
 VERSION_FLAG := -DNB_VERSION='"$(VERSION)"'
 FLAGS := -pthread $(VERSION_FLAG) -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -Isrc -Ibuild $(CFLAGS)
-DNS := src/diagnostics.c src/platform.c src/service.c src/focus.c src/policy.c src/routing.c
-DAEMON := $(DNS) src/catalog.c src/thumbnail.c src/dashboard.c src/display.c src/ui.c src/import.c src/state_export.c src/protocol.c
+DNS := src/history.c src/diagnostics.c src/platform.c src/service.c src/focus.c src/policy.c src/routing.c
+DAEMON := $(DNS) src/maintenance.c src/backup.c src/health.c src/catalog.c src/thumbnail.c src/dashboard.c src/display.c src/ui.c src/import.c src/state_export.c src/protocol.c
 CLIENT := src/display.c src/protocol.c src/state_decode.c
 TITLE := native/title.c src/platform.c src/render.c $(CLIENT)
 SDL_CFLAGS ?= $(shell pkg-config --cflags sdl2)
@@ -13,12 +14,24 @@ BUNDLE := src/installer.c src/updates.c src/storage.c build/bundle.c build/blobs
 DAEMON_INPUTS := VERSION $(DAEMON) $(HEADERS) build/pairing.h
 PS5_BIN := $(PS5_PAYLOAD_SDK)/bin
 
-.PHONY: check-assets all release test test-sdl screens clean
+.PHONY: check-source check-assets all release test test-sdl screens clean
 
 # Desktop and console use the same two entry points.
 all: build/netblockerd build/netBlocker
 
-release:
+# Check the actual dashboard wire format with a host compiler before SDK setup.
+check-source: | build
+	@for file in $(DAEMON) $(TITLE) src/installer.c src/updates.c src/storage.c \
+	    src/net.h src/ui.h src/view.h src/state_decode.h src/state_export.h \
+	    src/backup.h src/maintenance.h src/history.h tests/state_decode.c tools/title/store_zip.py; do \
+	    if [ ! -f "$$file" ]; then \
+	        echo "Missing $$file. Restore the complete netBlocker $(VERSION) source tree." >&2; exit 1; \
+	    fi; \
+	done
+	$(HOST_CC) -std=c11 -DPS5=1 -Isrc tests/state_decode.c src/state_decode.c src/state_export.c src/protocol.c -o build/check-source
+	build/check-source
+
+release: check-source
 	bash tools/macos-release.sh
 
 build:
@@ -97,7 +110,10 @@ build/diagnostics: tests/diagnostics.c src/diagnostics.c src/ui.c src/policy.c s
 build/routing: tests/routing.c src/routing.c src/ui.c src/policy.c src/protocol.c src/state_export.c src/state_decode.c $(HEADERS) | build
 	$(CC) $(FLAGS) $(filter %.c,$^) -o $@
 
-test: build/routing build/diagd build/diagnostics build/platform build/state_decode build/state_export build/protocol build/transport build/profiles build/bench build/fetch build/unit build/testd build/screen build/netblockerd build/codec check-assets
+build/intelligence: VERSION tests/intelligence.c src/backup.c src/maintenance.c src/health.c src/ui.c src/policy.c src/import.c src/routing.c $(HEADERS) | build
+	$(CC) $(FLAGS) -DNB_CA_FILE='"ca.pem"' $(filter %.c,$^) $$(pkg-config --cflags --libs libcurl) -lz -o $@
+
+test: build/intelligence build/routing build/diagd build/diagnostics build/platform build/state_decode build/state_export build/protocol build/transport build/profiles build/bench build/fetch build/unit build/testd build/screen build/netblockerd build/codec check-assets
 	build/routing
 	python3 tests/catalog.py
 	python3 tests/routing.py
@@ -140,6 +156,9 @@ test-sdl: all build/codec build/lifecycle build/staged-title build/console-lifec
 
 screens: build/screen
 	build/screen > build/home.ppm
+	build/screen health > build/health.ppm
+	build/screen suggestions > build/suggestions.ppm
+	build/screen suggestions 5 > build/temporary.ppm
 	build/screen apps > build/apps.ppm
 	build/screen rules > build/rules.ppm
 	build/screen close > build/close.ppm

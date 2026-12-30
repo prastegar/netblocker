@@ -2,6 +2,7 @@
 #include "routing.h"
 #include "view.h"
 #include <ctype.h>
+#include <pthread.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,6 +151,12 @@ static bool parse_profile(Config *c,char *value,char **save) {
 
 static bool parse_entry(Config *c,char *line) {
     char *save=NULL, *key=strtok_r(line," \t",&save);
+    // Tagged comments keep this manifest readable by older installers.
+    if(key && !strcmp(key,"#netblocker-settings")) {
+        return number(strtok_r(NULL," ",&save),&c->refresh) && c->refresh<=3 &&
+               number(strtok_r(NULL," ",&save),&c->quiet) && c->quiet<=1 &&
+               !strtok_r(NULL," ",&save);
+    }
     if(!key || key[0]=='#') return true;
     char *value=strtok_r(NULL," \t",&save);
     if(!value) return false;
@@ -196,6 +203,12 @@ bool read_config(Config *c,const char *path) {
     defaults(c);
     FILE *f=fopen(path,"r");
     if(!f) return errno==ENOENT;
+    bool ok=read_manifest(c,f);
+    fclose(f);
+    return ok;
+}
+bool read_manifest(Config *c,FILE *f) {
+    defaults(c);
     char line[768]; bool ok=false;
     const size_t prefix=sizeof POLICY_HEADER-1;
     if(fgets(line,sizeof line,f) && !strncmp(line,POLICY_HEADER,prefix)) {
@@ -208,7 +221,6 @@ bool read_config(Config *c,const char *path) {
         ok=parse_entry(c,line);
     }
     ok=ok && !ferror(f) && profiles_valid(c) && routing_valid(&c->routes);
-    fclose(f);
     return ok;
 }
 void cache_path(char *out,unsigned id) { snprintf(out,128,CACHE "/%08x.txt",id); }
@@ -272,6 +284,12 @@ bool save_config(Config *c) {
     FILE *f=fopen(STATE ".tmp","w");
     if(!f) return false;
     unsigned revision=c->revision==UINT32_MAX?1:c->revision+1;
+    if(!finish(f,STATE ".tmp",STATE,write_manifest(f,c,revision))) return false;
+    c->revision=revision;
+    return true;
+}
+bool write_manifest(FILE *f,const Config *c,unsigned revision) {
+    if(c->refresh>3 || c->quiet>1) return false;
     fprintf(f,POLICY_HEADER "%u\nmode %u\npresets %u\nresolver %u\n",revision,c->mode,c->presets,c->resolver);
     for(unsigned i=0;i<c->nr;i++) fprintf(f,"%s %s\n",c->rules[i].allow?"allow":"block",c->rules[i].domain);
     for(unsigned i=0;i<c->nl;i++) {
@@ -292,9 +310,8 @@ bool save_config(Config *c) {
     if(c->routes.paused) fprintf(f,"pause_redirects 1\n");
     if(*c->routes.custom) fprintf(f,"custom_dns %s\n",c->routes.custom);
     routes_write(f,&c->routes);
-    if(!finish(f,STATE ".tmp",STATE,true)) return false;
-    c->revision=revision;
-    return true;
+    if(c->refresh || c->quiet) fprintf(f,"#netblocker-settings %u %u\n",c->refresh,c->quiet);
+    return !ferror(f);
 }
 static char *entry(char *s) {
     if(!strncmp(s,"\xef\xbb\xbf",3)) s+=3;
@@ -370,6 +387,10 @@ static int base_decision(const Policy *p,const char *s,char *source) {
     const Config *c=&p->cfg;
     if(c->mode==LOCK) return LOCKED;
     if(c->mode==OPEN) return PASS;
+    if(timed_left(s,route_clock())) {
+        if(source) strcpy(source,"Temporary exact-host exception");
+        return EXCEPTION;
+    }
     size_t best=0;
     int result=PASS;
     for(unsigned i=0;i<c->nr;i++) {
@@ -421,4 +442,45 @@ int explain_decision(const Policy *p,const char *s,unsigned session,char source[
         else snprintf(source,NAME,"%s / Outside selected lists",a->name);
     }
     return SESSION_BLOCK;
+}
+
+// Temporary exceptions are deliberately absent from policy files and backups.
+// Lockdown precedes them and foreground policy still applies afterwards.
+static pthread_mutex_t timer_lock=PTHREAD_MUTEX_INITIALIZER;
+static struct { char name[NAME]; int64_t until; } timers[TIMERS];
+bool timed_set(const char *domain,unsigned minutes,int64_t now) {
+    char name[NAME];
+    if(strlen(domain)>=NAME || (minutes && minutes!=5 && minutes!=15 && minutes!=30)) return false;
+    strcpy(name,domain);
+    if(!normalize(name)) return false;
+    pthread_mutex_lock(&timer_lock);
+    unsigned slot=TIMERS;
+    for(unsigned i=0;i<TIMERS;i++) {
+        if(!strcmp(name,timers[i].name)) {slot=i;break;}
+        if(timers[i].until<=now) slot=i;
+    }
+    if(slot<TIMERS) {
+        strcpy(timers[slot].name,name);
+        timers[slot].until=now+minutes*60000LL;
+    }
+    pthread_mutex_unlock(&timer_lock);
+    return slot<TIMERS;
+}
+unsigned timed_left(const char *domain,int64_t now) {
+    unsigned result=0;
+    pthread_mutex_lock(&timer_lock);
+    for(unsigned i=0;i<TIMERS;i++) if(timers[i].until>now) {
+        if(!domain) result++;
+        else if(!strcmp(timers[i].name,domain)) {
+            result=(unsigned)((timers[i].until-now+999)/1000);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&timer_lock);
+    return result;
+}
+void timed_clear(void) {
+    pthread_mutex_lock(&timer_lock);
+    memset(timers,0,sizeof timers);
+    pthread_mutex_unlock(&timer_lock);
 }

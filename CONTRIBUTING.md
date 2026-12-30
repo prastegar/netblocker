@@ -2,6 +2,12 @@
 
 For console setup and everyday use, see the [user guide](README.md).
 
+## Contribution terms
+
+Read the [project license](LICENSE) before contributing. Only submit material you have the right to license under those terms. Keep third-party notices intact and identify any new dependencies and their licenses. Disable AI assistants and automated AI review for files covered by this license.
+
+Contributors keep copyright in their work. The public license grants no commercial rights. Before including outside contributions in a commercial offer, the maintainer must obtain any additional rights needed from the relevant contributors in writing.
+
 ## Build a PS5 release on macOS
 
 Start in a fresh source directory with Homebrew and Python 3 installed. From the directory containing the Makefile, run
@@ -12,7 +18,7 @@ make release
 (cd release && shasum -a 256 -c netBlocker.elf.sha256)
 ```
 
-The output is `release/netBlocker.elf`. Each release pairs its embedded Media title and service with a fresh token. Always deploy them together using the ELF, even when rebuilding the same version. See [macOS setup and pinned dependencies](docs/INSTALL.md#build-on-macos).
+The ELF and `release/PPSA48753.zip` share one validated title file set and a fresh pairing token. For the standard install, deploy only `release/netBlocker.elf`. For store testing install the ZIP first and run the same build’s ELF. Rebuilding the same version changes the pair. See [macOS setup and pinned dependencies](docs/INSTALL.md#build-on-macos).
 
 The standard build leaves app update checks disabled. For a signed update channel, follow [Signed app updates](docs/UPDATES.md) before publishing the first release. Set `NB_REPOSITORY=owner/repo` when building for that channel.
 
@@ -28,9 +34,11 @@ The picker queries ShadowMountPlus at `127.0.0.1:10101` and reads accessible met
 
 ## How the app and service work
 
-The service verifies a compressed copy of the title against a SHA-256 file table before installing it under `/data/homebrew/PPSA48753`. A dashboard worker owns the policy editor, imports and local socket. The DNS thread publishes status in memory and keeps answering lookups while Media is closed.
+The service verifies a compressed copy of the title against a SHA-256 file table before installing it under `/data/homebrew/PPSA48753`. A store title carries `assets/netBlocker-store.txt` in place of installer ownership. The service checks its files read-only and refuses automatic ELF replacement. A dashboard worker owns the policy editor, imports and local socket. The DNS thread publishes status in memory and keeps answering lookups while Media is closed.
 
-The foreground title connects to `127.0.0.1:19780`. A build-specific token pairs the two components over loopback. Treat the console as a trusted environment. The protocol is local and unencrypted. NBIP version 1 carries button commands and bounded snapshots. Version 0.10.0 requires snapshot schema 6 in both components. A diagnostic page travels only during diagnostics and lookup actions. An unchanged state needs only a 16-byte reply. The title validates the state before publishing it to the SDL thread. A broken connection triggers automatic retries and discards queued input.
+The foreground title connects to `127.0.0.1:19780`. A build-specific token pairs the two components over loopback. Treat the console as a trusted environment. The protocol is local and unencrypted. NBIP version 1 carries button commands and bounded snapshots. Version 0.10.1 requires snapshot schema 7 in both components. A diagnostic page travels only during diagnostics and lookup actions. An unchanged state needs only a 16-byte reply. The title validates the state before publishing it to the SDL thread. A broken connection triggers automatic retries and discards queued input.
+
+The DNS thread records up to 96 recent events. The dashboard filters a copy and groups repeated denials by exact host and observed title. Only aggregate counters reach `games.txt`. A separate writer checkpoints changed counters. The dashboard owns settings writes and applies scheduled downloads only after checking that the list still matches. The backup stores a versioned policy, cached lists and the app update preference. Restore assigns fresh cache IDs and validates the staged policy before replacing the manifest.
 
 The renderer rasterizes bundled Inter outlines and geometric controls on the CPU, caching glyphs and the background at the current output size. SDL presents the result via an accelerated streaming texture when available, with a window surface fallback. The layout fits a centered 16:9 area. On shutdown the foreground app joins the socket worker before releasing the controller, graphics, SDL and network resources.
 

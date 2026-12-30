@@ -1,6 +1,19 @@
 # Install netBlocker on PS5
 
-**Transfer one file, `netBlocker.elf`.** It includes the DNS service, paired Media title and HTTPS trust store. The first launch installs the title offline. The service must stay running while you use the dashboard or filter DNS. This build still needs console verification on firmware 13.40 with Kstuff-ng and ShadowMountPlus.
+**For the standard installation, transfer only `netBlocker.elf`.** It includes the DNS service, paired Media title and HTTPS trust store. The first launch installs the title offline. The service must stay running while you use the dashboard or filter DNS. This build still needs console verification on firmware 13.40 with Kstuff-ng and ShadowMountPlus.
+
+## Store dashboard
+
+Use this route only if you want the store to manage the Media title. A standard ELF installation already includes the tile. The same title ID serves both installation methods.
+
+1. Save your existing DNS configuration. Restore working DNS before stopping a local resolver. Close Media, disable automatic launch temporarily, stop the old service and back up `/data/netBlocker` and your previous release files.
+2. **If switching from an ELF installation**, confirm the existing title is netBlocker. Move its entire `/data/homebrew/PPSA48753` folder to a backup outside all scan roots. Leave the settings directory in place. Never merge the two title folders or change ownership markers. Check other drives for duplicates.
+3. Install the store dashboard on internal storage. To test the release ZIP manually, extract `PPSA48753.zip` and copy the contained folder into `/data/homebrew/` with permissions preserved. Check that `/data/homebrew/PPSA48753/eboot.bin` exists with no extra nesting. Use 0755 for directories, the executable and loadable modules, and 0644 for ordinary files.
+4. Start the matching `netBlocker.elf` from the exact same build once in your loader. Check `/data/netBlocker/install.log` for **Store dashboard verified**. A mismatch leaves the title untouched. Verify the release checksums and reinstall the correct pair if needed.
+5. Rescan ShadowMountPlus. Confirm Media version `01.010.001`, open the tile, verify your policy and wait for **DNS online** before pointing the PS5 at the local resolver. Restore your preferred loader startup behavior.
+6. For an update or rollback, repeat the process with both files from one release. Keep automatic replacement in other loaders disabled if it can change just the ELF. In-app installation and rollback are disabled in store mode. The service preserves any saved preference for the standard installation.
+
+**Removal or switching back** — Restore DNS, close Media, disable autostart and stop the ELF before removing the store title. Leaving the ELF set to launch can recreate a managed dashboard on the next boot. To switch back, start the chosen ELF after removal and rescan. Check the automatic update setting again.
 
 ## Build on macOS
 
@@ -14,16 +27,18 @@ make release
 
 The macOS build fetches [PS Game State Lib](https://github.com/StonedModder/ps-game-state-lib) at revision `963a0e256ab32090143d44dc7964551aca70ed77`. It compiles the detector into the service and includes the upstream MIT license in the installed Media assets. An existing Git checkout containing that commit can be supplied with `make release NB_GAME_STATE_SOURCE=/absolute/path/to/ps-game-state-lib`. The build reads the pinned Git object and ignores uncommitted changes. A missing revision or incompatible API stops the build.
 
-The build downloads the pinned SDK into a local cache and uses temporary build directories. It leaves the SDK in /opt alone. The result is `release/netBlocker.elf`. The checksum is for verification on your computer. The default build makes no requests for app updates. HTTPS blocklist imports still work.
+The build downloads the pinned SDK into a local cache and uses temporary build directories. It leaves the SDK in /opt alone. The output includes `release/netBlocker.elf` and its matching `release/PPSA48753.zip`. The checksum is for verification on your computer. The default build makes no requests for app updates. HTTPS blocklist imports still work.
 
 To build for a public update channel, see [Publishing signed releases](UPDATES.md). Choose this before distributing the first version if you want in-app upgrades.
 
 ## Upgrading netBlocker
 
-1. Extract the complete 0.10.0 source in a new directory and run the macOS commands above. Keep your previous ELF as a backup. Each new release build creates a new pairing token.
+These steps apply to ELF-only installs. For a store installation use [Store dashboard](#store-dashboard).
+
+1. Download the v0.10.1 release ELF or build from source as above. Keep your previous ELF as a backup. Each new release build creates a new pairing token.
 2. Save your previous DNS settings. If using the local resolver, restore working DNS before stopping it. Back up `/data/netBlocker`. Close Media and stop the old service. If PLDMGR cannot show the old process, check for automatic startup before using a restart to clear it.
 3. Replace only `/data/netBlocker/netBlocker.elf`. Keep the managed Media directory, policy, imports and cache in place. Start the new ELF once in PLDMGR. Avoid starting it manually if it already ran automatically.
-4. Check `/data/netBlocker/install.log` for `0.10.0`, `01.010.000`, and `256 MiB`. After a ShadowMountPlus rescan, confirm `PPSA48753` points to `/data/homebrew/PPSA48753` with that version. Each release build pairs its own Media title and service. Use the title installed by this exact ELF.
+4. Check `/data/netBlocker/install.log` for `0.10.1`, `01.010.001`, and `256 MiB`. After a ShadowMountPlus rescan, confirm `PPSA48753` points to `/data/homebrew/PPSA48753` with that version. Each release build pairs its own Media title and service. Use the title installed by this exact ELF.
 5. Check `/data/netBlocker/service.log`. Look for TCP 19780 on loopback and UDP 53 on both `127.0.0.1` and `::1`. The process ID and heartbeat help distinguish a running service from an old log. During normal operation the heartbeat refreshes about every 30 seconds. A loader checkmark alone cannot establish listener health. An address-in-use error identifies a port conflict and leaves the owner unknown.
 6. Open Media, then **Overview → Options**. Check the version and UI resolution. Return to Overview and press Circle to see the closing guide. Close netBlocker through the system menu. Reopen Media and verify the service stayed up and the saved policy still works before restoring any local DNS selection.
 
@@ -49,7 +64,7 @@ Open **Activity → Options** and press Triangle. Switch to the game, reproduce 
 
 The 0.4.0 message “Pairing failed” could mean a rejected build or a socket permission error. Close Media completely, rescan the title and reopen it once before replacing any files. Keep only one running service. There is no separate token file to delete or copy.
 
-For 0.10.0, compare the public build ID on the waiting screen with the IDs in `install.log` and `service.log`. Every fresh release generates a new pair, even when the version number stays the same. Check the heartbeat again 45 seconds later. The log describes the last completed handshake since listener startup, so compare it with the current screen.
+For 0.10.1, compare the public build ID on the waiting screen with the IDs in `install.log` and `service.log`. Every fresh release generates a new pair, even when the version number stays the same. Check the heartbeat again 45 seconds later. The log describes the last completed handshake since listener startup, so compare it with the current screen.
 
 | Evidence | What to check |
 | --- | --- |
@@ -65,17 +80,17 @@ Keep `build/pairing.h` private. Only the public build ID is needed for compariso
 
 On older builds, avoid the Circle shortcut on the waiting screen. Hold the PS button to go home, highlight netBlocker in Media, press Options and select Close App.
 
-On 0.10.0 the waiting screen shows a Circle icon next to **How to close**. Circle opens the guide locally, without waiting for the ELF or closing the process. Cross or Circle returns to the previous screen. The same guide is available during imports and from dashboard tabs. Inside dialogs, Circle retains the existing back action. Continue using the PS5 system menu for actual closure.
+On 0.10.1 the waiting screen shows a Circle icon next to **How to close**. Circle opens the guide locally, without waiting for the ELF or closing the process. Cross or Circle returns to the previous screen. The same guide is available during imports and from dashboard tabs. Inside dialogs, Circle retains the existing back action. Continue using the PS5 system menu for actual closure.
 
 ![PS5 closing guide](close.png)
 
-If the old close prompt appears, verify the registered version is 01.010.000 and rescan the title. If a crash recurs, record whether it happened on opening the guide, dismissing it, or choosing Close App in the system menu. If available, retain the final dashboard lines from the launch diagnostic below. The service log belongs to the separate ELF. The error code alone does not establish a cause.
+If the old close prompt appears, verify the registered version is 01.010.001 and rescan the title. If a crash recurs, record whether it happened on opening the guide, dismissing it, or choosing Close App in the system menu. If available, retain the final dashboard lines from the launch diagnostic below. The service log belongs to the separate ELF. The error code alone does not establish a cause.
 
 ## Media launch error 0x80A40087
 
-If the PS5 shows CE-107694-7 and the kernel log reports `mountApp0Dir` with `0x80A40087`, the system rejected the download data size before starting the dashboard. The [PS5 error table](https://www.psdevwiki.com/ps5/Talk:Error_Codes) identifies this as `SCE_PROCESS_STARTER_ERROR_INVALID_DOWNLOAD_DATA_SIZE`. A [hardware report on firmware 13.00](https://github.com/cobanov/PS5LM/issues/164) documents the same rejection for an undersized reservation. The earlier netBlocker title requested 64 MiB on firmware 13.40. Version 0.10.0 retains the 256 MiB reservation from 0.3.3 in `sce_sys/param.json`. This is a local storage reservation for the title.
+If the PS5 shows CE-107694-7 and the kernel log reports `mountApp0Dir` with `0x80A40087`, the system rejected the download data size before starting the dashboard. The [PS5 error table](https://www.psdevwiki.com/ps5/Talk:Error_Codes) identifies this as `SCE_PROCESS_STARTER_ERROR_INVALID_DOWNLOAD_DATA_SIZE`. A [hardware report on firmware 13.00](https://github.com/cobanov/PS5LM/issues/164) documents the same rejection for an undersized reservation. The earlier netBlocker title requested 64 MiB on firmware 13.40. Version 0.10.1 retains the 256 MiB reservation from 0.3.3 in `sce_sys/param.json`. This is a local storage reservation for the title.
 
-1. Build the new source as above. The release output should show `contentVersion 01.010.000` and `downloadDataSize 256 MiB`. You can upgrade directly from 0.3.1.
+1. Build the new source as above. The release output should show `contentVersion 01.010.001` and `downloadDataSize 256 MiB`. You can upgrade directly from 0.3.1.
 2. Close Media and stop the earlier netBlocker service. Replace only `/data/netBlocker/netBlocker.elf` and run the new ELF once. A duplicate instance exits while the previous service is running. Leave the existing policy, imports, cache and managed title in place.
 3. Check `/data/netBlocker/install.log` for the verified Media files, version and size. The installer restores the expected permissions, including 0755 for the executable and loadable modules and 0644 for ordinary data files. Do not assign 0777 recursively.
 4. Allow ShadowMountPlus to rescan. If the registration still shows an older version, run a rescan from its Library after the files have settled. Check with `python3 tools/check_launch.py 192.168.1.50 --registration` using your console's address. The command queries the registered source and version without reading logs. The folder should be `/data/homebrew/PPSA48753`. Open **Media → netBlocker** once the new version is registered.
@@ -94,6 +109,8 @@ The script uses the read operations in the [ShadowMountPlus API](https://github.
 If 0.3.0 wrote “Cannot bind DNS” in `install.log`, it exited before installing the Media files. The message covered both IPv4 socket creation and binding errors. It could not identify the cause. Close older running builds, copy the new ELF over the previous one and start it. Leave your saved DNS settings unchanged until the intended listener is ready. Keep the existing policy, cache and imports.
 
 ## First launch
+
+For the store version, follow [Store dashboard](#store-dashboard) instead.
 
 1. Save your existing DNS settings. Back up any existing `/data/netBlocker` data. Close Media and stop older copies of netBlocker. If another resolver is using the same address, keep a working DNS configuration while you decide which resolver to run.
 2. Check for title ID `PPSA48753` across scanned drives. A different app using that ID is a conflict. If you manually installed a prior netBlocker development title, verify its identity and move that title folder outside all scan roots once. The installer refuses an unmarked folder. Keep your rules, cache and imports in place.
@@ -155,7 +172,7 @@ If the title files verify but there is no tile, check `/data/shadowmount/debug.l
 | `/data/netBlocker/title.old` | Prior managed title kept outside the scan folder for interrupted swap recovery. |
 | `/data/netBlocker/previous.bin` | Verified rollback data after an in-app upgrade. |
 
-The installer checks existing title files on every start. It leaves a matching installation in place and repairs missing or damaged managed files. Keep custom files outside the title folder. A missing ownership marker, extra file or symbolic link can block replacement. When updating manually, close the app first and replace just the ELF. The next launch installs the matching title.
+For ELF-only installations, the installer checks existing title files on every start. It leaves a matching installation in place and repairs missing or damaged managed files. Keep custom files outside the title folder. A missing ownership marker, extra file or symbolic link can block replacement. When updating manually, close the app first and replace just the ELF. The next launch installs the matching title.
 
 ## Troubleshooting
 
@@ -164,7 +181,7 @@ The installer checks existing title files on every start. It leaves a matching i
 | Build fails | In zsh run `set -o pipefail` then `make release 2>&1 \| tee build.log`. Check the first failure. |
 | No tile | Read `/data/netBlocker/install.log`. Check loader size limits if the ELF never starts. Confirm write access to the data and homebrew folders. A DNS conflict no longer prevents title installation. |
 | Files verified but no tile | Check ShadowMountPlus registration and scan settings. Custom scan paths replace the defaults. Include `/data/homebrew`, allow time for the stability check and avoid duplicate title IDs. Check both Media and Games for a cached entry. |
-| Waiting screen persists | Check network initialization and TCP 19780 in service.log and confirm the paired title was installed by the running ELF. Keep both ports private. |
+| Waiting screen persists | Check network initialization and TCP 19780 in service.log and confirm the title and ELF are from the same build. Keep both ports private. |
 | Controller does not respond | Check SDL GameController recognition. If needed, put a matching mapping file at `native/gamecontrollerdb.txt` and rebuild. |
 | Updates unavailable | Offline builds have no publisher configured. A signed build needs its matching ELF at the managed path for install and rollback. |
 | Activity stays empty | Confirm local DNS routing and try an uncached name. |

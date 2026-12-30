@@ -88,6 +88,59 @@ static int catalog_client(bool offline) {
     return 0;
 }
 int main(int argc,char **argv) {
+    if(argc==2 && !strcmp(argv[1],"timer")) {
+        nb_transport io={.fd=-1};
+        assert(nb_connect(&io));
+        unsigned seq=1;
+        check(&io,seq++,NONE,NORMAL);
+        for(unsigned i=0;i<3;i++) check(&io,seq++,NEXT,NORMAL);
+        assert(view.tab==LOG && view.live.used && !strcmp(view.live.events[0].domain,"play.example.org"));
+        check(&io,seq++,ACCEPT,INSPECT);
+        check(&io,seq++,TRIANGLE,INSPECT);
+        check(&io,seq++,ACCEPT,NORMAL);
+        assert(view.tools.timers==1 && view.cfg.nr==1 && !view.cfg.rules[0].allow);
+        close(io.fd);return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"backup")) {
+        nb_transport io={.fd=-1};
+        assert(nb_connect(&io));
+        unsigned seq=1;
+        check(&io,seq++,NONE,NORMAL);
+        check(&io,seq++,SQUARE,TOOLS);
+        for(int i=0;i<BACKUP_SETTINGS;i++) check(&io,seq++,DOWN,TOOLS);
+        check(&io,seq++,ACCEPT,TOOL_CONFIRM);
+        check(&io,seq++,ACCEPT,TOOL_WORK);
+        check(&io,seq++,NONE,TOOLS);
+        assert(strstr(view.message,"Backup saved"));
+        check(&io,seq++,UP,TOOLS);check(&io,seq++,UP,TOOLS);
+        check(&io,seq++,ACCEPT,TOOLS);assert(view.cfg.quiet);
+        for(int i=0;i<3;i++) check(&io,seq++,DOWN,TOOLS);
+        check(&io,seq++,ACCEPT,TOOL_CONFIRM);
+        check(&io,seq++,ACCEPT,TOOL_WORK);
+        check(&io,seq++,NONE,TOOLS);
+        assert(!view.tools.timers && !view.cfg.quiet && strstr(view.message,"Settings restored"));
+        close(io.fd);return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"health")) {
+        nb_transport io={.fd=-1};
+        assert(nb_connect(&io));
+        check(&io,1,NONE,NORMAL);
+        check(&io,2,SQUARE,TOOLS);
+        check(&io,3,ACCEPT,TOOLS);
+        for(unsigned seq=4;seq<200 && !*view.tools.filtering;seq++) {
+            struct timespec delay={.tv_nsec=20000000};
+            nanosleep(&delay,NULL);
+            nb_ipc_header h;
+            assert(nb_request(&io,seq,NONE,payload,sizeof payload,&h));
+            if(h.kind==NB_IPC_UNCHANGED) continue;
+            nb_ipc_reader r={payload,h.length,0};
+            assert(h.kind==NB_IPC_STATE && nb_state_decode(&r,&view));
+        }
+        assert(strstr(view.tools.health,"Answer in") && strstr(view.tools.filtering,"Blocked update.playstation.net"));
+        close(io.fd);
+        puts("PASS controller health check, upstream address, latency and local DNS filtering");
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"catalog")) return catalog_client(false);
     if(argc==2 && !strcmp(argv[1],"offline")) return catalog_client(true);
     if(argc==2 && (!strcmp(argv[1],"start") || !strcmp(argv[1],"report") || !strcmp(argv[1],"upstream") || !strcmp(argv[1],"routes"))) {
