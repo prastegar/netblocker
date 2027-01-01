@@ -15,7 +15,8 @@ with tempfile.TemporaryDirectory(dir=build) as temp, \
     client.settimeout(5)
     root=Path(temp)/'netBlocker-data'
     root.mkdir()
-    (root/'policy.txt').write_text('netBlocker/2 1\nblock play.example.org\n')
+    (root/'policy.txt').write_text('netBlocker/2 1\nblock play.example.org\nprofile 0 DEMO00001 - Game profile\n')
+    (Path(temp)/'sample.txt').write_text('3 2 DEMO00001 0\n')
     daemon=subprocess.Popen([build/'diagd'],cwd=temp)
     try:
         for i in range(100):
@@ -28,6 +29,21 @@ with tempfile.TemporaryDirectory(dir=build) as temp, \
         else:
             raise TimeoutError('No dashboard')
         subprocess.run([build/'codec','start'],cwd=temp,check=True,timeout=8)
+        with subprocess.Popen([build/'codec','health'],cwd=temp) as health:
+            req,addr=resolver.recvfrom(1024)
+            assert req[12:]==b'\x07example\x03org\0\0\1\0\1'
+            answer=bytes.fromhex('c00c000100010000000a0004c0000201')
+            resolver.sendto(req[:2]+b'\x81\x80'+req[4:6]+b'\x00\x01'+req[8:]+answer,addr)
+            assert health.wait(timeout=5)==0
+        time.sleep(.25)
+        subprocess.run([build/'codec','no-traffic'],cwd=temp,check=True,timeout=8)
+        # Same test name from another socket is real traffic.
+        same=struct.pack('!HHHHHH',24,256,1,0,0,0)+b'\x06update\x0bplaystation\x03net\0\0\1\0\1'
+        client.sendto(same,('127.0.0.1',1053))
+        assert client.recv(1024)[3]&15==3
+        time.sleep(.25)
+        subprocess.run([build/'codec','real-traffic'],cwd=temp,check=True,timeout=8)
+        print("PASS health check excluded from activity, game totals and capture, real same-name lookup counted once")
         for tx,flags in enumerate([0x8180,0x8183,0x8182,0x8180,0x8380,None],start=1):
             q=struct.pack('!HHHHHH',tx,256,1,0,0,0)+b'\x04room\x07example\x03org\0\0\1\0\1'
             client.sendto(q,('127.0.0.1',1053))
@@ -41,12 +57,6 @@ with tempfile.TemporaryDirectory(dir=build) as temp, \
             else:
                 assert client.recv(1024)[3]&15==2
         subprocess.run([build/'codec','upstream'],cwd=temp,check=True,timeout=8)
-        with subprocess.Popen([build/'codec','health'],cwd=temp) as health:
-            req,addr=resolver.recvfrom(1024)
-            assert req[12:]==b'\x07example\x03org\0\0\1\0\1'
-            answer=bytes.fromhex('c00c000100010000000a0004c0000201')
-            resolver.sendto(req[:2]+b'\x81\x80'+req[4:6]+b'\x00\x01'+req[8:]+answer,addr)
-            assert health.wait(timeout=5)==0
         q=struct.pack('!HHHHHH',123,256,1,0,0,0)+b'\x04play\x07example\x03org\0\0\1\0\1'
         client.sendto(q,('127.0.0.1',1053))
         assert client.recv(1024)[3]&15==3

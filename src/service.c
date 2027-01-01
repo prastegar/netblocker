@@ -2,6 +2,7 @@
 // never waits on the upstream, including while an upstream is unresponsive.
 #include "dashboard.h"
 #include "history.h"
+#include "health_probe.h"
 #include "diagnostics.h"
 #include "routing.h"
 #include "platform.h"
@@ -33,7 +34,7 @@
 
 typedef struct {
     int listener, reason;
-    bool temporary;
+    bool temporary,internal;
     uint32_t ticket;
     char game[TITLE];
     DiagRow diagnostic;
@@ -154,7 +155,7 @@ static void record(Job *j,int reason) {
 }
 static void reply(Job *j,unsigned char *b,size_t n,int reason) {
     if(sendto(j->listener,b,n,0,(struct sockaddr *)&j->client,j->len)!=(ssize_t)n) reason=FAILED;
-    record(j,reason);
+    if(!j->internal) record(j,reason);
     if(j->ticket) {
         DiagRow *d=&j->diagnostic;
         d->reason=reason;
@@ -198,7 +199,9 @@ static void receive_query(int fd) {
     if(n<0 || !question(j,(size_t)n)) return;
     // Attribute delayed responses to the focus at request time.
     strcpy(j->game,stats.foreground);
-    j->ticket=diag_ticket(stats.foreground,millis());
+    int64_t now=millis();
+    j->internal=health_probe_match(&j->client,j->len,j->request,(size_t)n,now);
+    j->ticket=j->internal?0:diag_ticket(stats.foreground,now);
     if(j->ticket) {
         DiagRow *d=&j->diagnostic;
         memset(d,0,sizeof *d);
@@ -319,6 +322,7 @@ static void recover_dns(void) {
     }
 }
 static void lost_socket(int index) {
+    health_probe_reset(index?AF_INET6:AF_INET);
     int fd=fds[index].fd;
     // An fd may be reused on the next retry. Drop replies tied to the old fd.
     for(int j=0;j<SLOTS;j++)

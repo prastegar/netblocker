@@ -3,6 +3,9 @@
 #ifndef NB_VERSION
 #include "nb_version.h"
 #endif
+#ifdef NB_RELEASE_LINK
+#include "release_qr.h"
+#endif
 #include "type.h"
 #include <ctype.h>
 #include <errno.h>
@@ -375,7 +378,7 @@ static void header(const nb_view_state *u) {
     bool limited=dns_limited(&u->live);
     bool offline=u->live.dns4_error && u->live.dns6_error;
     C dotc=bad || offline?CORAL:limited || pending?AMBER:GREEN;
-    const char *label=bad?"Config error":offline?"DNS offline":limited?"DNS limited":pending?"Applying":"DNS online";
+    const char *label=bad?"Config error":offline?"DNS offline":limited?"DNS limited":pending?"Applying":"Listeners ready";
     int x=1522-width(2,label);
     circ(x-23,64,12,mix(0x12213a,dotc,45));circ(x-23,64,6,dotc);
     txt(x,72,2,FG,label);
@@ -495,9 +498,9 @@ static void home(const nb_view_state *u) {
             int h=12+9*((i*i+3)%5);
             box(1134+i*12,586-h/2,6,h,3,i==0?GREEN:0x407281);
         }
-        mid(1137,653,3,FG,offline?"No active DNS listener":"Waiting for DNS queries");
+        mid(1137,653,3,FG,offline?"No active DNS listener":"Waiting for client queries");
         if(offline) PROMPTS(1137,685,{TRIANGLE,"DNS details"});
-        else mid(1137,691,2,MUTED,"Recent domains will appear here.");
+        else mid(1137,691,2,MUTED,"Check your console DNS settings if this stays empty.");
     }
 }
 static const char *description(unsigned mode) {
@@ -742,10 +745,10 @@ static void update_panel(const nb_view_state *u) {
     }
     box(348,614,904,1,0,EDGE);
     const char *note=*v->status?v->status:"Offline build. Online updates are disabled.";
-    bool explain=u->update_row==1 && can_check;
+    bool explain=can_check && (u->update_row==1 || !v->managed);
     fit(350,explain?649:665,2,BLUE,note,900);
     if(explain) {
-        const char *hint=!v->managed?"Store users need the dashboard and ELF from the same release.":
+        const char *hint=!v->managed?"Store install? Update the tile, rescan Media and load its matching ELF once.":
             v->automatic?"On   /   Signed updates install in the background. Restart to apply.":
                          "Off   /   Ask before installing. Turn on to install the latest release.";
         fit(350,682,1,MUTED,hint,900);
@@ -779,7 +782,7 @@ static void recovery_panel(const nb_view_state *u) {
         fmt(530,y+39,2,MUTED,"%s   /   UDP %d",i?"::1":"127.0.0.1",DNS_PORT);
         right(1237,y+39,2,color,listener_label(errors[i]));
     }
-    fit(330,552,2,MUTED,busy?"Check for another DNS service, such as NanoDNS. Stop it in your loader if needed.":
+    fit(330,552,2,MUTED,busy?"Check for duplicate launches or another DNS service. The port owner is unknown.":
         denied?"Check whether your loader allows the DNS port. See service.log for details.":
         "Check the network and service.log. netBlocker will keep trying in the background.",946);
     button(330,601,456,"Retry now",!u->continue_dns,false);
@@ -811,7 +814,7 @@ static void network_tools(const nb_view_state *u) {
     const char *labels[]={"Run check",freq[u->cfg.refresh],"",count,"Export","Review"};
     panel(236,64,1128,774,26,PANEL,0x43627b);
     txt(301,144,5,FG,"Network tools");
-    right(1296,142,1,dns_limited(&u->live)?AMBER:GREEN,dns_limited(&u->live)?"CHECK LISTENERS":"LOCAL DNS ONLINE");
+    right(1296,142,1,dns_limited(&u->live)?AMBER:GREEN,dns_limited(&u->live)?"CHECK LISTENERS":"LISTENERS READY");
     box(300,178,1000,1,0,EDGE);
     for(unsigned i=0;i<TOOL_COUNT;i++) {
         int y=229+69*(int)i;
@@ -1388,24 +1391,94 @@ const uint32_t *render_close_guide(void) {
     PROMPTS(800,658,{ACCEPT,"or"},{BACK,"Return to netBlocker"});
     return pixels;
 }
-const uint32_t *render_view(const nb_view_state *u,const char *connection) {
+#ifdef NB_RELEASE_LINK
+// Keep the quiet zone and each module aligned to physical pixels.
+static void draw_release_link(int cx,int cy) {
+    enum { modules=sizeof release_qr/sizeof *release_qr, quiet=4 };
+    int unit=(int)(300*scale/(modules+quiet*2));
+    if(unit<1) return;
+    int side=unit*(modules+quiet*2);
+    int left=px(cx)-side/2,top=py(cy)-side/2;
+    for(int y=0;y<side;y++) {
+        int row=y/unit-quiet;
+        for(int x=0;x<side;x++) {
+            int col=x/unit-quiet;
+            bool dark=row>=0 && row<modules && col>=0 && col<modules && release_qr[row][col]=='1';
+            dot(left+x,top+y,dark?0x000000:0xffffff,255);
+        }
+    }
+}
+#endif
+static void disconnected(const LinkStatus *connection) {
+    enum LinkIssue issue=connection?connection->issue:LINK_CONNECTING;
+    const char *title,*action,*detail;
+    switch(issue) {
+    case LINK_CONNECTING:
+    case LINK_REFUSED:
+        title=issue==LINK_REFUSED?"No service answered":"Waiting for the service";
+        action="Start netBlocker.elf v" NB_VERSION " once in your loader.";
+        detail="Already started it? Check the log before trying again.";
+        break;
+    case LINK_DENIED:
+        title="Connection denied";
+        action="Check the dashboard network permissions and loader.";
+        detail="The console denied access to the local service.";
+        break;
+    case LINK_TIMEOUT:
+        title="Service timed out";
+        action="Check the service heartbeat in the log.";
+        detail="Give it time to recover before restarting the ELF.";
+        break;
+    case LINK_REJECTED:
+        title="Pairing rejected";
+        action="Use the dashboard and ELF from the same build.";
+        detail="Check the service version and build ID in the log.";
+        break;
+    case LINK_INVALID:
+        title="Incompatible response";
+        action="Check the dashboard and ELF came from one build.";
+        detail="Check which service is using local TCP port 19780.";
+        break;
+    default:
+        title="Connection interrupted";
+        action="Check the service log for startup or network errors.";
+        detail="Wait for the next retry before restarting the ELF.";
+        break;
+    }
+    logo();
+    panel(176,160,1248,580,30,PANEL,0x355366);
+    C accent=issue==LINK_CONNECTING?GREEN:AMBER;
+    circ(248,235,6,accent);
+    txt(268,242,1,accent,"DASHBOARD CONNECTION");
+    fit(239,316,5,FG,title,730);
+    fit(241,378,3,FG,action,730);
+    fit(241,419,2,MUTED,detail,730);
+    box(241,463,713,1,0,EDGE);
+    fit(241,516,2,BLUE,"Dashboard   v" NB_VERSION "     /     Build ID   " NB_BUILD_ID,730);
+    txt(241,557,2,MUTED,"/data/netBlocker/service.log");
+    if(connection && *connection->detail && issue!=LINK_REJECTED)
+        fit(241,595,1,MUTED,connection->detail,730);
+    txt(241,661,2,GREEN,"Retrying automatically");
+#ifdef NB_RELEASE_LINK
+    draw_release_link(1190,405);
+    mid(1190,611,3,FG,"Official release v" NB_VERSION);
+    mid(1190,649,1,MUTED,"github.com/prastegar/netblocker");
+#else
+    shield(1190,387,94);
+    mid(1190,563,3,FG,"Local build");
+    mid(1190,605,1,MUTED,"Use the ELF from this build.");
+#endif
+#if defined(PS5) || defined(NB_CONSOLE_PREVIEW)
+    PROMPTS(818,654,{BACK,"How to close"});
+#else
+    PROMPTS(818,654,{BACK,"Close UI"});
+#endif
+}
+const uint32_t *render_view(const nb_view_state *u,const LinkStatus *connection) {
     if(!pixels) return NULL;
     background(u && u->tab==HOME);
     if(!u) {
-        logo();
-        panel(266,170,1068,560,30,PANEL,0x355366);
-        shield(800,295,75);
-        mid(800,412,5,FG,"Waiting for the dashboard service");
-        mid(800,465,3,GREEN,"Start netBlocker.elf v" NB_VERSION " once in your loader");
-        mid(800,507,2,FG,"Store install? Get the matching ELF from github.com/prastegar/netblocker/releases");
-        mid(800,551,2,MUTED,connection?connection:"Connecting to netBlocker.elf");
-        mid(800,588,2,FG,"Media   " NB_VERSION "     /     Build ID   " NB_BUILD_ID);
-        mid(800,622,1,MUTED,"Retrying automatically    /    Check /data/netBlocker/service.log");
-#ifdef PS5
-        PROMPTS(800,674,{BACK,"How to close"});
-#else
-        PROMPTS(800,674,{BACK,"Close UI"});
-#endif
+        disconnected(connection);
         return pixels;
     }
     header(u);
@@ -1432,7 +1505,7 @@ const uint32_t *render_view(const nb_view_state *u,const char *connection) {
     if(item)x=hint(x,SQUARE,"Remove");
     if(item && u->tab==LISTS)x=hint(x,TRIANGLE,"Refresh");
     if(u->tab==HOME && dns_limited(&u->live)) x=hint(x,TRIANGLE,"DNS details");
-#ifdef PS5
+#if defined(PS5) || defined(NB_CONSOLE_PREVIEW)
     hint(x,BACK,"How to close");
 #else
     hint(x,BACK,"Close UI");

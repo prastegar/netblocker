@@ -1,6 +1,6 @@
 # Contributing to netBlocker
 
-For console setup and everyday use, see the [user guide](README.md).
+For console setup and everyday use, see the [user guide](README.md). Pick the next task from the [roadmap](ROADMAP.md).
 
 ## Contribution terms
 
@@ -36,7 +36,9 @@ The picker queries ShadowMountPlus at `127.0.0.1:10101` and reads accessible met
 
 The service verifies a compressed copy of the title against a SHA-256 file table before installing it under `/data/homebrew/PPSA48753`. A store title carries `assets/netBlocker-store.txt` in place of installer ownership. The service checks its files read-only and refuses automatic ELF replacement. A dashboard worker owns the policy editor, imports and local socket. The DNS thread publishes status in memory and keeps answering lookups while Media is closed.
 
-The foreground title connects to `127.0.0.1:19780`. A build-specific token pairs the two components over loopback. Treat the console as a trusted environment. The protocol is local and unencrypted. NBIP version 1 carries button commands and bounded snapshots. Version 0.10.1 requires snapshot schema 7 in both components. A diagnostic page travels only during diagnostics and lookup actions. An unchanged state needs only a 16-byte reply. The title validates the state before publishing it to the SDL thread. A broken connection triggers automatic retries and discards queued input.
+The foreground title connects to `127.0.0.1:19780`. A build-specific token pairs the two components over loopback. Treat the console as a trusted environment. The protocol is local and unencrypted. NBIP version 1 carries button commands and bounded snapshots. Version 0.10.2 requires snapshot schema 7 in both components. A diagnostic page travels only during diagnostics and lookup actions. An unchanged state needs only a 16-byte reply. The title validates the state before publishing it to the SDL thread. A broken connection triggers automatic retries and discards queued input.
+
+A health check registers one short-lived local UDP socket and its exact DNS question before sending. The listener consumes the match once. The request uses normal policy. Only user-facing accounting and capture are skipped. The service keeps a typed result for up to five minutes and formats the result into the existing snapshot text fields. Do not treat successful self-tests as evidence that PS5 settings route clients through netBlocker.
 
 The DNS thread records up to 96 recent events. The dashboard filters a copy and groups repeated denials by exact host and observed title. Only aggregate counters reach `games.txt`. A separate writer checkpoints changed counters. The dashboard owns settings writes and applies scheduled downloads only after checking that the list still matches. The backup stores a versioned policy, cached lists and the app update preference. Restore assigns fresh cache IDs and validates the staged policy before replacing the manifest.
 
@@ -48,11 +50,12 @@ The service accepts up to 48 pending upstream queries with a two-second timeout.
 
 ## Develop on Linux
 
-Install a C11 compiler, Git, Make, pkg-config, libcurl, OpenSSL and zlib development files, Python 3 with Pillow, fontTools and cryptography, and the OpenSSL CLI. The interactive dashboard also needs SDL2 development headers. Debian and Ubuntu package names are `build-essential git pkg-config libcurl4-openssl-dev python3-pil python3-fonttools python3-cryptography libssl-dev zlib1g-dev openssl libsdl2-dev`.
+Install a C11 compiler, Git, Make, pkg-config, libcurl, OpenSSL and zlib development files, Python 3 with Pillow, fontTools and cryptography, and the OpenSSL CLI. The interactive dashboard also needs SDL2 development headers. Debian and Ubuntu package names are `build-essential git pkg-config libcurl4-openssl-dev python3-pil python3-fonttools python3-cryptography libssl-dev zlib1g-dev openssl libsdl2-dev zbar-tools`. The QR check uses libzbar from the zbar-tools package.
 
 | Command | Purpose |
 | --- | --- |
 | `make test` | Run the DNS, policy, protocol, import, rendering and packaging tests without SDL2 headers |
+| `python3 tests/release_qr.py` | After `make test`, decode the waiting and pairing screens at 720p, 1080p and 4K |
 | `make test-sdl` | Test paired startup, offline Circle, stalled pairing, termination and reconnection with SDL’s dummy video driver |
 | `make all` | Build the desktop pair from the same source as the console pair |
 | `make screens` | Render sample dashboard views under `build/` |

@@ -3,7 +3,7 @@ HOST_CC ?= cc
 VERSION := $(shell cat VERSION)
 VERSION_FLAG := -DNB_VERSION='"$(VERSION)"'
 FLAGS := -pthread $(VERSION_FLAG) -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -Isrc -Ibuild $(CFLAGS)
-DNS := src/history.c src/diagnostics.c src/platform.c src/service.c src/focus.c src/policy.c src/routing.c
+DNS := src/health_probe.c src/history.c src/diagnostics.c src/platform.c src/service.c src/focus.c src/policy.c src/routing.c
 DAEMON := $(DNS) src/maintenance.c src/backup.c src/health.c src/catalog.c src/thumbnail.c src/dashboard.c src/display.c src/ui.c src/import.c src/state_export.c src/protocol.c
 CLIENT := src/display.c src/protocol.c src/state_decode.c
 TITLE := native/title.c src/platform.c src/render.c $(CLIENT)
@@ -21,8 +21,9 @@ all: build/netblockerd build/netBlocker
 
 # Check the actual dashboard wire format with a host compiler before SDK setup.
 check-source: | build
+	python3 tools/check_source.py
 	@for file in $(DAEMON) $(TITLE) src/installer.c src/updates.c src/storage.c \
-	    src/net.h src/ui.h src/view.h src/state_decode.h src/state_export.h \
+	    src/health_probe.h src/release_qr.h src/net.h src/ui.h src/view.h src/state_decode.h src/state_export.h \
 	    src/backup.h src/maintenance.h src/history.h tests/state_decode.c tools/title/store_zip.py; do \
 	    if [ ! -f "$$file" ]; then \
 	        echo "Missing $$file. Restore the complete netBlocker $(VERSION) source tree." >&2; exit 1; \
@@ -66,12 +67,12 @@ build/testbundle: tests/startup.c $(DAEMON_INPUTS) $(BUNDLE) build/app.bin build
 		-Wl,--wrap=net_start,--wrap=bind $$(pkg-config --cflags --libs libcurl openssl zlib) -lm -o build/netBlocker.elf
 
 build/screen: VERSION tests/screen.c src/render.c src/protocol.c src/state_export.c src/state_decode.c src/ui.c src/policy.c src/routing.c $(HEADERS) build/type.h build/pairing.h
-	$(CC) $(FLAGS) $(filter %.c,$^) -lm -o $@
+	$(CC) $(FLAGS) -DNB_RELEASE_LINK -DNB_CONSOLE_PREVIEW $(filter %.c,$^) -lm -o $@
 
 build/unit: VERSION tests/unit.c src/ui.c src/policy.c src/routing.c src/import.c $(HEADERS) | build
 	$(CC) $(FLAGS) $(filter %.c,$^) $$(pkg-config --cflags --libs libcurl) -o $@
 
-build/testd: $(DNS) tests/probe.c tests/foreground/fixture.c tests/foreground/fg_state.h tests/foreground/fg_member.h $(HEADERS) | build
+build/testd: $(DNS) tests/probe.c tests/foreground/fixture.c tests/foreground/notice.c tests/foreground/fg_state.h tests/foreground/fg_member.h $(HEADERS) | build
 	$(CC) $(FLAGS) -pthread -DNB_FOCUS_FIXTURE -Itests/foreground -DTEST_UPSTREAM -DUPSTREAM_PORT=19779 $(filter %.c,$^) -o $@
 
 build/fetch: VERSION tests/fetch.c src/import.c src/policy.c src/routing.c $(HEADERS) | build
@@ -101,8 +102,9 @@ build/state_decode: tests/state_decode.c src/state_decode.c src/state_export.c s
 build/platform: tests/platform.c src/platform.c src/platform.h | build
 	$(CC) $(FLAGS) -DPS5=1 $(filter %.c,$^) -o $@
 
-build/diagd: $(DAEMON_INPUTS)
-	$(CC) $(FLAGS) -pthread -DNB_CATALOG_PORT=19776 -DTEST_UPSTREAM -DUPSTREAM_PORT=19779 $(DAEMON) $$(pkg-config --cflags --libs libcurl) -lz -lm -o $@
+build/diagd: $(DAEMON_INPUTS) tests/foreground/fixture.c tests/foreground/notice.c tests/foreground/fg_state.h tests/foreground/fg_member.h
+	$(CC) $(FLAGS) -pthread -DNB_CATALOG_PORT=19776 -DTEST_UPSTREAM -DUPSTREAM_PORT=19779 \
+	    -DNB_FOCUS_FIXTURE -Itests/foreground tests/foreground/fixture.c tests/foreground/notice.c $(DAEMON) $$(pkg-config --cflags --libs libcurl) -lz -lm -o $@
 
 build/diagnostics: tests/diagnostics.c src/diagnostics.c src/ui.c src/policy.c src/routing.c src/protocol.c src/state_export.c src/state_decode.c $(HEADERS) | build
 	$(CC) $(FLAGS) -pthread $(filter %.c,$^) -o $@
@@ -110,10 +112,16 @@ build/diagnostics: tests/diagnostics.c src/diagnostics.c src/ui.c src/policy.c s
 build/routing: tests/routing.c src/routing.c src/ui.c src/policy.c src/protocol.c src/state_export.c src/state_decode.c $(HEADERS) | build
 	$(CC) $(FLAGS) $(filter %.c,$^) -o $@
 
-build/intelligence: VERSION tests/intelligence.c src/backup.c src/maintenance.c src/health.c src/ui.c src/policy.c src/import.c src/routing.c $(HEADERS) | build
+build/intelligence: VERSION tests/intelligence.c src/backup.c src/maintenance.c src/health.c src/health_probe.c src/ui.c src/policy.c src/import.c src/routing.c $(HEADERS) | build
 	$(CC) $(FLAGS) -DNB_CA_FILE='"ca.pem"' $(filter %.c,$^) $$(pkg-config --cflags --libs libcurl) -lz -o $@
 
-test: build/intelligence build/routing build/diagd build/diagnostics build/platform build/state_decode build/state_export build/protocol build/transport build/profiles build/bench build/fetch build/unit build/testd build/screen build/netblockerd build/codec check-assets
+build/health_probe: tests/health_probe.c src/health_probe.c src/health_probe.h | build
+	$(CC) $(FLAGS) $(filter %.c,$^) -o $@
+
+test: build/health_probe build/intelligence build/routing build/diagd build/diagnostics build/platform build/state_decode build/state_export build/protocol build/transport build/profiles build/bench build/fetch build/unit build/testd build/screen build/netblockerd build/codec check-assets
+	build/health_probe
+	python3 tests/check_source.py
+	python3 tests/source_bundle.py
 	build/routing
 	python3 tests/catalog.py
 	python3 tests/routing.py

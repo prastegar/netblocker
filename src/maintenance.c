@@ -30,11 +30,12 @@ static struct {
     bool started;
     Config cfg;
     Status live;
-    char dns[128],filter[128];
+    HealthReport report;
+    bool available;
 } health;
 static void *check(void *unused) {
     (void)unused;
-    health_check(&health.cfg,&health.live,health.dns,health.filter);
+    health_check(&health.cfg,&health.live,&health.report);
     atomic_store(&health.done,true);
     return NULL;
 }
@@ -126,6 +127,7 @@ static void command(UI *u) {
     if(action==CHECK_DNS) {
         if(u->damaged) {notify(u,"Restore the policy before checking DNS.");return;}
         if(health.started) return;
+        health.available=false;
         health.cfg=u->cfg;health.live=u->live;
         atomic_store(&health.done,false);
         health.started=pthread_create(&health.thread,NULL,check,NULL)==0;
@@ -141,7 +143,7 @@ static void command(UI *u) {
         bool opt=false;
         if(!backup_restore(&u->cfg,&opt)) {notify(u,"Missing or invalid backup. No settings changed.");return;}
         u->damaged=false;u->row=0;u->col=(int)u->cfg.mode;
-        trial_stop();timed_clear();
+        trial_stop();timed_clear();health.available=false;
         lists.next=0;lists.summary[0]=0;
         u->tools.health[0]=u->tools.filtering[0]=0;
         bool applied=opt==u->updates.automatic;
@@ -159,11 +161,18 @@ bool maintenance_tick(UI *u,int64_t now,time_t wall) {
     if(health.started && atomic_load(&health.done)) {
         pthread_join(health.thread,NULL);
         health.started=false;
-        if(u && health.cfg.revision==u->cfg.revision && health.live.session==u->live.session) {
-            strcpy(u->tools.health,health.dns);strcpy(u->tools.filtering,health.filter);
+        health.available=true;
+        now=route_clock();
+    }
+    if(u && health.available) {
+        if(!health_current(&health.report,u,now)) {
+            health.available=false;
+            strcpy(u->tools.health,"Previous check expired or settings changed. Run again.");
+            u->tools.filtering[0]=0;
             changed=true;
-        } else if(u) {
-            strcpy(u->tools.health,"Settings changed. Run the check again.");changed=true;
+        } else if(!*u->tools.filtering) {
+            health_text(&health.report,u->tools.health,u->tools.filtering);
+            changed=true;
         }
     }
     if(schedule(u,now,wall)) changed=true;
@@ -183,5 +192,5 @@ void maintenance_stop(void) {
     if(lists.started) {
         pthread_join(lists.thread,NULL);free(lists.bytes);lists.bytes=NULL;lists.started=false;
     }
-    lists.cycle=false;lists.next=0;
+    lists.cycle=false;lists.next=0;health.available=false;
 }

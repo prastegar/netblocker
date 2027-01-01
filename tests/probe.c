@@ -1,12 +1,6 @@
 // Test sink for the same status snapshots consumed by the dashboard worker.
 // The test runner receives only counters on its private stdout pipe.
 #include "dashboard.h"
-#include "platform.h"
-
-void platform_notice(const char *text) {
-    FILE *f=fopen("profile-notices.txt","a");
-    if(f) {fprintf(f,"%s\n",text);fclose(f);}
-}
 
 void dashboard_publish(const Status *s) {
     printf("%u %u %u %u %u %u %u %u %u %u %u %u %u\n",s->revision,s->errors,s->count,

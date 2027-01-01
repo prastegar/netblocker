@@ -16,22 +16,24 @@ static nb_view_state slots[2];
 /* The worker owns pending only while the mailbox is EMPTY. The main thread
    swaps pointers before returning EMPTY, so the visible slot is immutable. */
 static nb_view_state *pending=&slots[0],*current=&slots[1];
-static char last_error[144];
-static void describe_failure(char *dst,size_t cap,const nb_transport *io,int code) {
+static LinkStatus last_error;
+static enum LinkIssue describe_failure(char *dst,size_t cap,const nb_transport *io,int code) {
     if(io->rejected) {
         snprintf(dst,cap,"Service rejected this build. Compare the build IDs.");
-        return;
+        return LINK_REJECTED;
     }
+    enum LinkIssue issue=LINK_INTERRUPTED;
     const char *reason;
     switch(code) {
-    case EACCES: case EPERM: reason="permission denied"; break;
-    case ECONNREFUSED: reason="connection refused"; break;
-    case ETIMEDOUT: reason="timed out"; break;
-    case EPROTO: reason="incompatible data"; break;
+    case EACCES: case EPERM: reason="permission denied"; issue=LINK_DENIED; break;
+    case ECONNREFUSED: reason="connection refused"; issue=LINK_REFUSED; break;
+    case ETIMEDOUT: reason="timed out"; issue=LINK_TIMEOUT; break;
+    case EPROTO: reason="incompatible data"; issue=LINK_INVALID; break;
     case ECONNRESET: reason="connection reset"; break;
     default: reason="local connection failed"; break;
     }
     snprintf(dst,cap,"%s / %s (error %d)",io->stage?io->stage:"Dashboard",reason,code);
+    return issue;
 }
 static void stage(const char *message) {
     if(!message) return;
@@ -54,7 +56,7 @@ static bool stopping(void) {return SDL_AtomicGet(&done)!=0;}
 static int SDLCALL communicate(void *unused) {
     (void)unused;
     nb_transport io={.fd=-1,.cancelled=stopping};
-    char previous[sizeof last_error]={0};
+    char previous[sizeof last_error.detail]={0};
     uint32_t id=1;
     Uint32 next=SDL_GetTicks();
     while(!stopping()) {
@@ -88,12 +90,12 @@ static int SDLCALL communicate(void *unused) {
 offline:
         code=errno?errno:EIO;
         if(stopping()) break;
-        describe_failure(last_error,sizeof last_error,&io,code);
-        if(strcmp(last_error,previous)) {
+        last_error.issue=describe_failure(last_error.detail,sizeof last_error.detail,&io,code);
+        if(strcmp(last_error.detail,previous)) {
             char diagnostic[224];
-            snprintf(diagnostic,sizeof diagnostic,"Dashboard transport error %d / %s",code,last_error);
+            snprintf(diagnostic,sizeof diagnostic,"Dashboard transport error %d / %s",code,last_error.detail);
             stage(diagnostic);
-            snprintf(previous,sizeof previous,"%s",last_error);
+            snprintf(previous,sizeof previous,"%s",last_error.detail);
         }
         if(io.fd>=0) close(io.fd);
         io.fd=-1;
@@ -121,10 +123,10 @@ static void release_renderer(Presenter *p) {
     if(p->renderer) SDL_DestroyRenderer(p->renderer);
     p->renderer=NULL;
 }
-static const uint32_t *draw(const Presenter *p,const nb_view_state *view,const char *error) {
+static const uint32_t *draw(const Presenter *p,const nb_view_state *view,const LinkStatus *error) {
     return p->guide ? render_close_guide() : render_view(view,error);
 }
-static bool present(Presenter *p,const nb_view_state *view,const char *error) {
+static bool present(Presenter *p,const nb_view_state *view,const LinkStatus *error) {
     int w,h;
     if(p->renderer) {
         if(!SDL_GetRendererOutputSize(p->renderer,&w,&h)) {
@@ -208,14 +210,14 @@ static int run(Presenter *presenter,bool smoke) {
     bool online=false,busy=false,dirty=true;
     int held=NONE,rc=smoke?1:0;
     Uint32 repeat=0;
-    char error[sizeof last_error]="Connecting to netBlocker.elf";
+    LinkStatus error={.issue=LINK_CONNECTING};
     while(!stopping()) {
         int mail=SDL_AtomicGet(&mailbox);
         if(mail==FINISHED) break;
         if(mail==OFFLINE || mail==SNAPSHOT) {
             if(mail==OFFLINE) {
-                dirty|=online || strcmp(error,last_error)!=0;
-                snprintf(error,sizeof error,"%s",last_error);
+                dirty|=online || error.issue!=last_error.issue || strcmp(error.detail,last_error.detail)!=0;
+                error=last_error;
                 online=busy=false;
                 held=NONE;
                 SDL_AtomicSet(&incoming,NONE);
@@ -288,7 +290,7 @@ static int run(Presenter *presenter,bool smoke) {
             SDL_AtomicCAS(&incoming,NONE,held);repeat=now+120;
         }
         if(dirty) {
-            if(!present(presenter,online?current:NULL,error)) {rc=1;break;}
+            if(!present(presenter,online?current:NULL,&error)) {rc=1;break;}
             dirty=false;
         }
         if(smoke && online) {rc=0;break;}

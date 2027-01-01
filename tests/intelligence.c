@@ -114,9 +114,42 @@ static void check_refresh(void) {
     maintenance_stop();
     puts("PASS scheduled HTTPS refresh, interval, local file exclusion, failure retention and controller preferences");
 }
+static void check_health(void) {
+    defaults(&ui.cfg);
+    ui.live.revision=ui.cfg.revision;
+    HealthReport report={.revision=ui.cfg.revision,.completed=4500};
+    strcpy(report.resolver,resolver_ip(&ui.cfg));
+    assert(health_current(&report,&ui,4500));
+    assert(!health_current(&report,&ui,4499));
+    assert(health_current(&report,&ui,304499));
+    assert(!health_current(&report,&ui,304500));
+    report.dns4_error=1;
+    assert(!health_current(&report,&ui,4501));
+    report.dns4_error=0;
+    report.session++;
+    assert(!health_current(&report,&ui,4501));
+    report.session--;
+    report.revision++;
+    assert(!health_current(&report,&ui,4501));
+    report.revision--;
+    report.resolver[0]=0;
+    assert(!health_current(&report,&ui,4501));
+    char a[128],b[128];
+    report.upstream.outcome=HEALTH_SKIPPED;
+    health_text(&report,a,b);
+    assert(strstr(a,"skipped") && strstr(b,"skipped"));
+    report.upstream.outcome=HEALTH_INVALID;
+    report.local.outcome=HEALTH_TIMEOUT;
+    health_text(&report,a,b);
+    assert(strstr(a,"Invalid") && strstr(b,"timed out"));
+    report.upstream.outcome=HEALTH_TIMEOUT;
+    report.local.outcome=HEALTH_UNAVAILABLE;
+    health_text(&report,a,b);
+    assert(strstr(a,"timed out") && strstr(b,"unavailable"));
+}
 int main(void) {
     assert(!curl_global_init(CURL_GLOBAL_DEFAULT) && init_dirs());
-    check_activity();check_restore();check_refresh();
+    check_health();check_activity();check_restore();check_refresh();
     curl_global_cleanup();
     return 0;
 }
