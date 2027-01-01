@@ -10,23 +10,30 @@ The [GitHub release](https://github.com/prastegar/netblocker/releases) carries f
 
 No signing key, personal access token or separate hosting branch is needed in GitHub. The build job uses the read-only GitHub token. Only the deployment job has Pages and identity-token write permissions.
 
-## v0.10.1 preview
+## v0.10.2 preview
 
-Keep v0.10.0 and its assets intact. Use the checked-in release helper for this version. The standalone v0.10.0 helper lacks the paired ZIP checks. For an existing working tree, merge the changed files into the root and review the diff before committing. Do not replace whole directories with partial ones.
+Keep the earlier previews and their assets intact. Use the checked-in release helper for this version. The standalone v0.10.0 helper lacks the paired ZIP checks. For an existing working tree, merge the changed files into the root and review the diff before committing. Do not replace whole directories with partial ones.
 
 ## Build the next release on macOS
 
-Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.10.1 uses `01.010.001`. Copy the two Markdown templates from [publishing/v0.10.1](publishing/v0.10.1) into the new tag directory and update the version, links, compatibility and features. Pages regenerates its catalog from public assets and its icon from the app artwork.
+Use a clean checkout. For a new version, update `VERSION` and `native/sce_sys/param.json` together. For example, 0.10.2 uses `01.010.002`. Regenerate the public release link with `python3 tools/title/release_qr.py` in a maintainer environment with ReportLab installed. Commit the generated header. Normal builds use the checked-in header. Copy the two Markdown templates from [publishing/v0.10.2](publishing/v0.10.2) into the new tag directory and update the version, links, compatibility and features. Pages regenerates its catalog from public assets and its icon from the app artwork.
 
 Commit and push the tested source before building. Confirm the GitHub host checks pass. From the project root run
 
 ```sh
 make setup
+make check-source
 bash tools/release.sh build
 bash tools/release.sh check
 ```
 
 The helper builds with `NB_REPOSITORY=prastegar/netblocker`. For an existing signed build, `bash tools/release.sh prepare` regenerates the notes, follow-up message and catalog record. This overwrites local edits to those documents. Check the ELF checksum and the ZIP checksum embedded in the ELF. The helper keeps the catalog JSON local.
+
+The local `release/size-report.txt` lists ELF and ZIP totals plus compressed and original bytes for each ZIP member. For a comparison, keep the previously approved ELF and dashboard ZIP together in a separate directory and run `NB_SIZE_BASELINE=/path/to/previous bash tools/release.sh check`. Growth above 10% prints a warning for review. Keep the report local.
+
+### Optional source handoff
+
+From a clean Git checkout, `python3 tools/source_bundle.py` writes the complete committed source under `build/source/`. To include a changed-files ZIP, add `--base /path/to/previous-complete.zip`. Use the earlier full archive with its `netBlocker/` root. The helper records both ZIP digests in the overlay comment and verifies the merged bytes, filenames and executable bits. If any file was deleted, distribute the full ZIP only. A replacement ZIP overlays files at the checkout root, including hidden directories. Review local changes first. Keep both source handoffs separate from the four release uploads.
 
 **Keep the private signing key on your Mac.** The first signed build creates `~/Library/Application Support/netBlocker/prastegar_netblocker.key`. Keep an encrypted backup. Restore the original key with mode 0600 before releasing from another Mac. Existing installations trust that key.
 
@@ -49,7 +56,7 @@ For a new CLI draft, install GitHub CLI and sign in first. The helper requires a
 bash tools/release.sh draft
 ```
 
-Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.10.1` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
+Review the attachments and choose **Publish release** when ready. Keep the GitHub pre-release checkbox selected during testing. Use a numeric tag like `v0.10.2` even for previews. To promote the same binary, clear the pre-release checkbox, update the notes and mark the release Latest. If you change the binary, increment the version.
 
 ## Verify the deployment
 
@@ -68,17 +75,15 @@ The generator checks the downloaded ELF, its checksum, embedded receipt, reposit
 
 If no run starts, or assets were still becoming available, run **Publish PLDMGR catalog** manually on the default branch. If the repository uses an older stable release without the three required files, make a complete supported release Latest before deploying. For an existing site, check deployment restrictions for the default branch. See [GitHub Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) and [PLDMGR custom repositories](https://github.com/itsPLK/ps5-payload-manager/blob/main/CUSTOM_REPOSITORIES.md).
 
-## Submit the ProsperoStore listing
+## Update the existing ProsperoStore listing
 
 1. After publishing and verifying all four files, review `release/PPSA48753.json` against the [catalog metadata rules](https://github.com/darkxex/ps5-homebrew-catalog/blob/main/docs/metadata.md). Check the pinned version, icon and ZIP URL. The ZIP hash differs from the ELF hash. Keep `internalOnly` because the installer checks `/data/homebrew/PPSA48753`.
 2. Review [the project license](LICENSE) and the bundled notices before distribution. The record uses a custom LicenseRef. Check GitHub’s license detection and confirm the identifier with maintainers if it differs or is unrecognized. Flag any review failure for the maintainers. Preserve the actual license terms.
-3. In a fork of [the catalog](https://github.com/darkxex/ps5-homebrew-catalog), check for an existing entry and copy the generated file to `apps/PPSA48753.json`. Submit the record from the repository owner account. Use [the PR draft](publishing/v0.10.1/prospero-pr.md) and add your actual test results. Mention the separate ELF requirement. The local helper never submits a PR.
+3. In a fork of [the catalog](https://github.com/darkxex/ps5-homebrew-catalog), compare the accepted `apps/PPSA48753.json` with the generated record. Update version, artifact, digest and icon, preserving reviewed metadata and the internal storage restriction. Submit the record from the repository owner account. Use [the PR draft](publishing/v0.10.2/prospero-pr.md) and add your actual test results. Mention the separate ELF requirement. The local helper never submits a PR.
 
 ## Follow up on existing requests
 
-The packager includes the [project license](LICENSE) in the installed `assets/BUILD.txt` alongside separate third-party notices. Before release, verify that the tag contains the license, the release notes link to that exact revision and the bundled dependencies permit the planned distribution. Keep the three existing release assets.
-
-Once the stable feed works, fill in the confirmed compatibility results and check the mirror terms in `release/listing-request.md`. Submit the request to [PS5 Payloads Mirror issues](https://github.com/itsPLK/ps5-payloads-mirror/issues/new/choose). The maintainers decide on inclusion.
+After verifying the preview feed, use the generated `release/listing-request.md` in the existing [PLDMGR mirror](https://github.com/itsPLK/ps5-payloads-mirror/issues/81) and [Payloads Atlas](https://github.com/lucaszhongsj/ps5-payloads-atlas/issues/16) threads as needed. Keep all earlier preview links live. Send a short update in any private submission thread only if the submitted asset needs changing. Share confirmed firmware results for this build only. If a listing requires stable releases, wait until the tested version qualifies.
 
 ## Offline checks
 

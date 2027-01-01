@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
     interpreter.write_text('#!/bin/sh\nexec "$TEST_PYTHON" "$@"\n')
     interpreter.chmod(0o755)
     env = dict(os.environ, HOME=tmp, TEST_PYTHON=sys.executable, PATH=str(tools)+os.pathsep+os.environ["PATH"])
-    for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+    for k in ("NB_SIZE_BASELINE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(k, None)
 
     def run(*cmd, fail=False):
@@ -90,6 +90,22 @@ esac
     run(*command, "build")
     run(*command, "check")
     run(*command, "verify")
+    report = out/"size-report.txt"
+    assert f"{len(data)}  {assets[0]}" in report.read_text()
+    assert "PPSA48753/eboot.bin" in report.read_text()
+    assert f"{archive.stat().st_size}  {archive.name}" in report.read_text()
+    baseline = Path(tmp)/"prior build"
+    baseline.mkdir()
+    for name in (assets[0], archive.name):
+        (baseline/name).write_bytes((out/name).read_bytes())
+    env["NB_SIZE_BASELINE"] = str(baseline)
+    assert "WARNING" not in run(*command, "check")
+    (baseline/assets[0]).write_bytes(data[:len(data)//2])
+    assert "WARNING netBlocker.elf grew" in run(*command, "check")
+    env.pop("NB_SIZE_BASELINE")
+    report.write_text("stale")
+    run(*command, "check", fail=True)
+    run(*command, "prepare")
     assert digest in (out/"release-notes.md").read_text()
     listing = out/"PPSA48753.json"
     saved = listing.read_bytes()
@@ -100,9 +116,21 @@ esac
     listing.write_text("{}")
     run(*command, "check", fail=True)
     listing.write_bytes(saved)
-    store_zip.write_archive(archive, {**files, "eboot.bin": b"different build"})
+    # Both signed builds share a version. Each must pass alone, neither crossed pair may pass.
+    other_hash = store_zip.write_archive(archive, {**files, "eboot.bin": b"different build"})
     run(*command, "prepare", fail=True)
+    other, other_record = package.seal(raw.replace(zip_hash.encode(), other_hash.encode()), key, package.VERSION)
+    (out/assets[0]).write_bytes(other)
+    (out/assets[1]).write_text(hashlib.sha256(other).hexdigest()+"  netBlocker.elf\n")
+    (out/assets[2]).write_bytes(other_record)
+    run(*command, "prepare")
+    run(*command, "check")
     assert store_zip.write_archive(archive, files) == zip_hash
+    run(*command, "prepare", fail=True)
+    (out/assets[0]).write_bytes(data)
+    (out/assets[1]).write_text(digest+"  netBlocker.elf\n")
+    (out/assets[2]).write_bytes(record)
+    run(*command, "prepare")
     run(*command, "check")
     env["TEST_TAG"] = "refs/tags/"+tag
     run(*command, "draft", fail=True)

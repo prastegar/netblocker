@@ -179,7 +179,7 @@ with tempfile.TemporaryDirectory(dir=project/'build') as tmp:
     installed=target/'sce_sys/param.json'
     inbox=root/'import'/'example.txt'
     inbox.write_bytes(b'example.org\n')
-    for version,size in [('01.003.001',64),('01.003.003',256),('01.004.000',256),('01.004.001',256),('01.004.002',256),('01.005.000',256),('01.006.000',256),('01.007.000',256),('01.007.001',256),('01.008.000',256),('01.009.000',256),('01.010.000',256)]:
+    for version,size in [('01.003.001',64),('01.003.003',256),('01.004.000',256),('01.004.001',256),('01.004.002',256),('01.005.000',256),('01.006.000',256),('01.007.000',256),('01.007.001',256),('01.008.000',256),('01.009.000',256),('01.010.000',256),('01.010.001',256)]:
         old_meta={**expected,'downloadDataSize':size,'contentVersion':version}
         installed.write_text(json.dumps(old_meta))
         boot.write_bytes(b'previous managed dashboard')

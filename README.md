@@ -1,10 +1,10 @@
-# netBlocker 0.10.1
+# netBlocker 0.10.2
 
 netBlocker lets you filter DNS requests on a homebrew-enabled PS5. Use your controller to block domains, manage game profiles and see which lookups were blocked. The background service keeps filtering when you close the Media dashboard.
 
 **Before you start** — New installations block PlayStation Network, system update domains and telemetry domains by default. PSN sign-in and games that require it may stop working. Upgrades keep your saved choices.
 
-[Install](#install-on-ps5) · [Set up DNS](#set-up-dns) · [Configure filtering](#configure-filtering) · [Activity](#search-live-activity) · [Network tools](#network-tools) · [Games](#pick-an-app-or-game) · [Troubleshooting](#troubleshooting)
+[Install](#install-on-ps5) · [Set up DNS](#set-up-dns) · [Configure filtering](#configure-filtering) · [Activity](#search-live-activity) · [Network tools](#network-tools) · [Games](#pick-an-app-or-game) · [Troubleshooting](#troubleshooting) · [Roadmap](ROADMAP.md)
 
 ![Overview with example DNS activity](docs/overview.png)
 
@@ -12,18 +12,18 @@ netBlocker lets you filter DNS requests on a homebrew-enabled PS5. Use your cont
 
 You need a PS5 that can run homebrew, a background ELF loader such as PLDMGR, and ShadowMountPlus. **Save your DNS settings first.** If you already use netBlocker, follow [Update an existing installation](#update-an-existing-installation).
 
-Choose one way to install the dashboard. Both require the [matching netBlocker.elf](https://github.com/prastegar/netblocker/releases/tag/v0.10.1).
+Choose one installation method. Download from [GitHub Releases](https://github.com/prastegar/netblocker/releases). If your store has an earlier dashboard, use the ELF from that exact release.
 
 - **ELF only (recommended)** — Copy the ELF to `/data/netBlocker/netBlocker.elf` or use the copy provided by your loader. The first launch installs the Media dashboard and includes game detection.
 - **Store dashboard** — If available in your store, install the dashboard on internal storage **before** running the ELF. Use the ELF from the same release. The tile alone cannot start the DNS service. See [store setup and switching methods](docs/INSTALL.md#store-dashboard).
 
-Start the ELF **once** in your loader. Skip this step if autostart already ran it. Let ShadowMountPlus rescan, then open **Media → netBlocker**. Wait for **DNS online** before changing your console’s DNS.
+Start the ELF **once** in your loader. Skip this step if autostart already ran it. Let ShadowMountPlus rescan, then open **Media → netBlocker**. Wait for **Listeners ready**. Open **Overview → □ → DNS health check** and press **✕**. If the resolver times out, check your connection and upstream address before changing your console’s DNS.
 
 Keep the service running while filtering. After a restart, start it again unless your loader does that automatically. To close the dashboard, use the PS5 Home screen. Pressing ○ on a main tab opens the closing guide.
 
 ## Set up DNS
 
-netBlocker leaves the console’s network settings unchanged. **DNS online** means the service is ready to receive requests. Check Activity to confirm requests are reaching it.
+netBlocker leaves the console’s network settings unchanged. **Listeners ready** means both local DNS sockets are open. The health check tests the resolver and filtering separately. Look for fresh queries in **Activity** to confirm that clients are using netBlocker.
 
 1. On the PS5, go to **Settings → Network → Settings → Set Up Internet Connection**. Highlight your current connection, press **Options** and open **Advanced Settings**.
 2. If your setup supports a local resolver, set **DNS Settings** to **Manual** and **Primary DNS** to `127.0.0.1`. A secondary resolver outside netBlocker can bypass your rules. If the console rejects the local address, restore your previous settings.
@@ -118,6 +118,8 @@ Only that exact hostname gets a temporary exception, across the whole console. I
 
 Press **□** on **Overview**. **Blocklists → Options** opens the same controls at the refresh schedule.
 
+Health checks leave Activity, game lookup totals and diagnostic captures unchanged. A real request for a test hostname still counts. Results expire after five minutes. Run the check again after a settings change.
+
 ![Network tools with illustrative health check results](docs/health.png)
 
 | Control | What it does |
@@ -161,16 +163,19 @@ In-app installation requires a matching file at `/data/netBlocker/netBlocker.elf
 
 1. Restore your previous DNS settings, close the dashboard and stop the old service. Back up `/data/netBlocker/`.
 2. Replace only `/data/netBlocker/netBlocker.elf`. Keep your policy, cache, imports and installed Media folder.
-3. Start the new ELF once and rescan ShadowMountPlus. For 0.10.1, check that `PPSA48753` shows version `01.010.001`.
-4. Reopen the dashboard, confirm **DNS online**, then [reapply local DNS](#set-up-dns) and check Activity.
+3. Start the new ELF once and rescan ShadowMountPlus. For 0.10.2, check that `PPSA48753` shows version `01.010.002`.
+4. Reopen the dashboard, confirm **Listeners ready**, then [reapply local DNS](#set-up-dns) and check Activity.
 
 ## Troubleshooting
+
+The connection screen shows the dashboard version and build ID. Official release builds include a QR code for that version on GitHub. Compare the ID with `/data/netBlocker/service.log`. Two builds can have the same version and different IDs. If you compiled the app yourself, use the files from the same build.
 
 | Symptom | What to check |
 | --- | --- |
 | No Media tile | Check `/data/netBlocker/install.log` and rescan ShadowMountPlus. |
-| Waiting for the service | Check `/data/netBlocker/service.log` for a current heartbeat and dashboard listener. Start the ELF only if it is stopped. |
-| Pairing failed | Compare the build IDs on the waiting screen and in the logs. Rescan and use the Media tile paired with this exact ELF. For a store install, check both downloads. |
+| No service answered or service timed out | Check `/data/netBlocker/service.log` for a current heartbeat and dashboard listener. Start the ELF only if it is stopped. |
+| Pairing rejected or incompatible response | Compare the build IDs on the waiting screen and in the logs. Rescan and use the Media tile paired with this exact ELF. For a store install, check both downloads. |
+| Connection denied | Check local network permissions and the operation shown on screen. |
 | Address in use | Check for a duplicate launch or another DNS service. Avoid starting another copy. |
 | DNS limited or offline | Press **△** on Overview to check listeners. The address `127.0.0.1` requires the IPv4 listener. Restore working DNS until it is ready. |
 | A game is missing | Refresh the picker and check ShadowMountPlus. Use **□** for manual entry if needed. Leave file permissions unchanged. |

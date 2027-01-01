@@ -1,0 +1,20 @@
+name: Host checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libsdl2-dev libcurl4-openssl-dev python3-fonttools python3-pil python3-cryptography libssl-dev zlib1g-dev openssl zbar-tools
+      - run: make check-source
+      - run: make test
+      - run: /usr/bin/python3 tests/release_qr.py
+      - run: make test-sdl
+      - name: Check release packaging and preview selection offline
+        run: |
+          /usr/bin/python3 tests/release_store.py
+          /usr/bin/python3 tests/pages.py

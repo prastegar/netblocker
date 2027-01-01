@@ -5,6 +5,8 @@ import base64
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
+import zipfile
 from pathlib import Path
 import re
 import struct
@@ -61,6 +63,30 @@ def check_build(repo, version):
             "Media title or version mismatch")
     archive_hash = store_zip.verify_archive(OUT/store_zip.ARCHIVE, (OUT/ELF).read_bytes(), meta)
     return digest, archive_hash
+
+
+def size_report(version):
+    """Report real package bytes. Use a separate approved build directory for comparisons."""
+    totals = {name: (OUT / name).stat().st_size for name in (ELF, store_zip.ARCHIVE)}
+    baseline = os.environ.get("NB_SIZE_BASELINE")
+    lines = ["netBlocker v" + version, "Bytes  Release file"]
+    for name, size in totals.items():
+        lines.append(f"{size}  {name}")
+        print(f"{name}  {size:,} bytes")
+        if baseline:
+            previous = Path(baseline) / name
+            require(previous.is_file() and not previous.samefile(OUT / name),
+                    f"Select a separate baseline directory containing {name}")
+            reference = previous.stat().st_size
+            require(reference > 0, f"Empty size baseline for {name}")
+            if size * 100 > reference * 110:
+                print(f"WARNING {name} grew {100*(size-reference)/reference:.1f}% from {reference:,} bytes")
+    lines += ["", "Compressed bytes  Original bytes  ZIP member"]
+    with zipfile.ZipFile(OUT / store_zip.ARCHIVE) as archive:
+        for info in archive.infolist():
+            if not info.is_dir():
+                lines.append(f"{info.compress_size}  {info.file_size}  {info.filename}")
+    return "\n".join(lines) + "\n"
 
 
 def catalog_icon():
@@ -129,17 +155,21 @@ def prepare(repo, check=False):
     require(OUT.is_dir() and not OUT.is_symlink(), "Missing or unsafe release directory")
     digest, archive_hash = check_build(repo, version)
     tag = "v" + version
+    report = size_report(version)
     listing = store_zip.listing(repo, tag, archive_hash)
     filename = store_zip.TITLE + '.json'
     if not check:
         files = documents(repo, tag, digest)
         files[filename] = listing
+        files["size-report.txt"] = report
         files['release-notes.md'] += f'\nSHA-256 of `{store_zip.ARCHIVE}`\n\n```text\n{archive_hash}\n```\n'
         with tempfile.TemporaryDirectory(dir=OUT) as tmp:
             for name, body in files.items():
                 (Path(tmp) / name).write_text(body, encoding="utf-8")
             for name in files:
                 (Path(tmp) / name).replace(OUT / name)
+    require(not (OUT/"size-report.txt").is_symlink() and (OUT/"size-report.txt").read_text() == report,
+            "Stale package size report. Run bash tools/release.sh prepare.")
     verify_notes(tag, digest)
     require(archive_hash in (OUT/'release-notes.md').read_text(encoding='utf-8'), 'Missing dashboard checksum')
     require(not (OUT/filename).is_symlink() and (OUT/filename).read_text() == listing,

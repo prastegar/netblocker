@@ -36,7 +36,7 @@ static void sample_apps(UI *u) {
 int main(int argc,char **argv) {
     static UI u;
     defaults(&u.cfg);
-    if(argc>1 && atoi(argv[1])==OPTIONS) u.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.latest="0.10.2",
+    if(argc>1 && atoi(argv[1])==OPTIONS) u.updates=(UpdateState){.enabled=true,.managed=true,.available=true,.latest="0.10.3",
                             .status="A verified release is available."};
     u.live.revision=1;u.live.count=4;
     const char *d[]={"ps5.np.playstation.net","us.np.stun.playstation.net","telemetry-console.api.playstation.com","fuk01.ps5.update.playstation.net"};
@@ -80,7 +80,7 @@ int main(int argc,char **argv) {
     }
     if(argc>1 && (!strcmp(argv[1],"offer") || !strcmp(argv[1],"external") || !strcmp(argv[1],"auto"))) {
         u.updates=(UpdateState){.enabled=true,.managed=strcmp(argv[1],"external")!=0,
-                               .available=true,.latest="0.10.2",.status="A verified release is available."};
+                               .available=true,.latest="0.10.3",.status="A verified release is available."};
         if(!strcmp(argv[1],"auto")) {
             u.dialog=UPDATE_PANEL;u.update_row=1;u.updates.automatic=true;u.updates.available=false;
             strcpy(u.updates.latest,NB_VERSION);strcpy(u.updates.status,"No newer signed release.");
@@ -135,8 +135,12 @@ int main(int argc,char **argv) {
     if(!nb_state_export(&writer,&u)) return 1;
     nb_ipc_reader reader={bytes,writer.pos,0};
     if(!nb_state_decode(&reader,&view) || !render_size(w,h)) return 1;
+    bool waiting=argc>1 && !strcmp(argv[1],"waiting");
+    bool mismatch=argc>1 && !strcmp(argv[1],"mismatch");
+    LinkStatus status={.issue=mismatch?LINK_REJECTED:LINK_REFUSED,
+                       .detail="Connect / connection refused (error 61)"};
     const uint32_t *pixels=argc>1 && !strcmp(argv[1],"close") ?
-        render_close_guide() : render_view(argc>1 && !strcmp(argv[1],"waiting")?NULL:&view,NULL);
+        render_close_guide() : render_view(waiting || mismatch?NULL:&view,&status);
     if(!pixels) return 1;
     printf("P6\n%d %d\n255\n",w,h);
     for(int i=0;i<w*h;i++) {

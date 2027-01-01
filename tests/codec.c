@@ -121,13 +121,48 @@ int main(int argc,char **argv) {
         assert(!view.tools.timers && !view.cfg.quiet && strstr(view.message,"Settings restored"));
         close(io.fd);return 0;
     }
+    if(argc==2 && (!strcmp(argv[1],"no-traffic") || !strcmp(argv[1],"real-traffic"))) {
+        unsigned expected=!strcmp(argv[1],"real-traffic");
+        nb_transport io={.fd=-1};
+        assert(nb_connect(&io));
+        check(&io,1,NONE,NORMAL);
+        assert(view.live.count==expected && view.live.blocked==expected && view.live.used==expected);
+        assert(!strcmp(view.live.foreground,"DEMO00001"));
+        assert(view.live.games[0].queries==expected && view.live.games[0].denied==expected);
+        assert(!view.live.failed && !view.live.games[0].routed);
+        assert(strstr(view.tools.health,"Answer in") && strstr(view.tools.filtering,"Blocked update.playstation.net"));
+        if(expected) assert(!strcmp(view.live.events[0].domain,"update.playstation.net"));
+        for(unsigned id=2;id<=4;id++) check(&io,id,NEXT,NORMAL);
+        check(&io,5,OPTIONS,DIAGNOSTICS);
+        assert(view.diag.mode==DIAG_RUNNING && view.diag.total==expected && view.diag.blocked==expected);
+        if(expected) {
+            assert(view.diag.shown==1 && view.diag.rows[0].reason==UPDATES);
+            check(&io,6,TRIANGLE,DIAGNOSTICS);
+            check(&io,7,SQUARE,DIAGNOSTICS);
+            check(&io,8,ACCEPT,DIAGNOSTICS);
+            check(&io,9,TRIANGLE,DIAGNOSTICS);
+            assert(view.diag.mode==DIAG_RUNNING && !view.diag.total);
+        }
+        close(io.fd);return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"health")) {
         nb_transport io={.fd=-1};
         assert(nb_connect(&io));
         check(&io,1,NONE,NORMAL);
-        check(&io,2,SQUARE,TOOLS);
-        check(&io,3,ACCEPT,TOOLS);
-        for(unsigned seq=4;seq<200 && !*view.tools.filtering;seq++) {
+        unsigned seq=2;
+        for(;seq<120 && !*view.live.foreground;seq++) {
+            struct timespec delay={.tv_nsec=25000000};
+            nanosleep(&delay,NULL);
+            nb_ipc_header h;
+            assert(nb_request(&io,seq,NONE,payload,sizeof payload,&h));
+            if(h.kind==NB_IPC_UNCHANGED) continue;
+            nb_ipc_reader r={payload,h.length,0};
+            assert(h.kind==NB_IPC_STATE && nb_state_decode(&r,&view));
+        }
+        assert(!strcmp(view.live.foreground,"DEMO00001"));
+        check(&io,seq++,SQUARE,TOOLS);
+        check(&io,seq++,ACCEPT,TOOLS);
+        for(unsigned stop=seq+200;seq<stop && !*view.tools.filtering;seq++) {
             struct timespec delay={.tv_nsec=20000000};
             nanosleep(&delay,NULL);
             nb_ipc_header h;
